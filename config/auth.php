@@ -114,4 +114,24 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Password Policy
+    |--------------------------------------------------------------------------
+    |
+    | Single source of truth for new-password rules. Password::defaults()
+    | (AppServiceProvider) and the `passwordRules` Inertia prop both read this,
+    | so server validation and the client checklist cannot drift. max_length
+    | stays at or below 72 because bcrypt ignores bytes past that.
+    |
+    */
+
+    'password_policy' => [
+        'min_length' => 8,
+        'max_length' => 64,
+        'require_mixed_case' => true,
+        'require_numbers' => true,
+        'require_symbols' => true,
+    ],
+
 ];

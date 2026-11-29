@@ -253,7 +253,7 @@ class AdminUserController extends Controller
                 // account in the directory — other admins included — and the
                 // current_password rule is guessable, hence the throttle above.
                 $request->validate([
-                    'password' => ['string', Password::min(8)->mixedCase()->numbers()->symbols()],
+                    'password' => ['string', 'confirmed', Password::defaults()],
                     'current_password' => ['required', 'string', 'current_password'],
                 ]);
                 $updateData['password'] = $request->input('password');

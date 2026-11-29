@@ -27,6 +27,13 @@ class OfwRegistrationTest extends TestCase
         ])->assertSessionHasErrors('password');
     }
 
+    public function test_registration_requires_a_symbol(): void
+    {
+        $this->post(route('register.store'), [
+            'email' => 'ofw@example.test', 'password' => 'StrongPass123', 'password_confirmation' => 'StrongPass123',
+        ])->assertSessionHasErrors('password');
+    }
+
     public function test_registration_rejects_public_profile_payload(): void
     {
         $this->post(route('register.store'), [

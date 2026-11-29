@@ -5,6 +5,7 @@ import InputError from '@/Components/InputError';
 import MfaConfirmDialog from '@/Components/MfaConfirmDialog';
 import useMfaStatus from '@/Hooks/useMfaStatus';
 import IdentityFields, { emptyIdentity } from '@/Components/IdentityFields';
+import PasswordInput from '@/Components/PasswordInput';
 
 export default function UserFormModal({ user, agencies, onClose, onBypass, selectedAgencyId, initialMode = 'invite', mfaPolicy }) {
   const isEdit = !!user;
@@ -14,7 +15,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
   const [mode, setMode] = useState(isEdit ? 'invite' : initialMode);
   const isCreateMode = !isEdit && !isNewUserViaSelectedAgency && mode === 'create';
 
-  const roles = usePage().props.roles;
+  const { roles, passwordRules } = usePage().props;
   const roleOptions = [
     { value: roles.CASE_MANAGER, label: 'Case Manager', description: 'Manages OFW cases end-to-end' },
     { value: roles.AGENCY, label: 'Agency Focal', description: 'Handles referrals for their agency' },
@@ -206,38 +207,31 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
             {/* Password fields (create mode only) */}
             {isCreateMode && (
               <>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Password <span className="text-red-500">*</span></label>
-                  <input
-                    type="password"
-                    value={data.password}
-                    onChange={(e) => setData('password', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
-                    placeholder="Minimum 8 characters"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                  />
-                  <InputError message={errors.password} className="mt-1" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Confirm Password <span className="text-red-500">*</span></label>
-                  <input
-                    type="password"
-                    value={data.password_confirmation}
-                    onChange={(e) => setData('password_confirmation', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
-                    placeholder="Re-enter password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                  />
-                  <InputError message={errors.password_confirmation} className="mt-1" />
-                </div>
+                <PasswordInput
+                  id="admin-user-password"
+                  label="Password"
+                  value={data.password}
+                  onChange={(value) => setData('password', value)}
+                  error={errors.password}
+                  autoComplete="new-password"
+                  required
+                  showStrengthMeter
+                  rules={passwordRules}
+                  confirmation={data.password_confirmation}
+                />
+                <PasswordInput
+                  id="admin-user-password-confirmation"
+                  label="Confirm Password"
+                  value={data.password_confirmation}
+                  onChange={(value) => setData('password_confirmation', value)}
+                  error={errors.password_confirmation}
+                  autoComplete="new-password"
+                  required
+                />
               </>
             )}
 
-            {/* Email Verified badge (edit only — display only) */}
+            {/* Email Verified badge (edit only Ã¢â‚¬â€ display only) */}
             {isEdit && (
               <div className="flex items-center gap-2 text-sm">
                 <span className="font-medium text-slate-700">Email Verified:</span>
@@ -245,7 +239,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                   {user?.email_verified_at ? 'Yes' : 'No'}
                 </span>
                 {user?.email_verified_at && (
-                  <span className="text-xs text-slate-400">— Changing email will reset verification</span>
+                  <span className="text-xs text-slate-400">Ã¢â‚¬â€ Changing email will reset verification</span>
                 )}
               </div>
             )}
@@ -276,7 +270,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                     <span className="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold border bg-warning-container text-on-warning-container border-warning/20">
                       Agency Focal
                     </span>
-                    <span className="text-xs text-slate-500">— assigned automatically for this agency</span>
+                    <span className="text-xs text-slate-500">Ã¢â‚¬â€ assigned automatically for this agency</span>
                   </div>
                   {!isEdit && <input type="hidden" value={roles.AGENCY} />}
                 </>
@@ -305,7 +299,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
               <InputError message={errors.role} className="mt-1" />
             </div>
 
-            {/* Agency — shown and required only for AGENCY role */}
+            {/* Agency Ã¢â‚¬â€ shown and required only for AGENCY role */}
             {data.role === roles.AGENCY && !isNewUserViaSelectedAgency && (
               <div>
                 <label className="block text-sm font-medium text-slate-700">Agency <span className="text-red-500">*</span></label>
@@ -353,12 +347,12 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Role default</p>
-                      <p className="mt-1 text-sm font-semibold text-slate-900">{policyLabel(policy.role_default) ?? '—'}</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">{policyLabel(policy.role_default) ?? 'Ã¢â‚¬â€'}</p>
                     </div>
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Effective requirement</p>
                       <p className={`mt-1 text-sm font-semibold ${effectiveMfa === 'required' ? 'text-amber-700' : 'text-slate-900'}`}>
-                        {policyLabel(effectiveMfa) ?? '—'}
+                        {policyLabel(effectiveMfa) ?? 'Ã¢â‚¬â€'}
                       </p>
                     </div>
                   </div>
@@ -403,7 +397,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                 </>
               ) : (
                 <p className="text-xs text-slate-500">
-                  MFA policy details are unavailable. Reload the page before changing this user’s requirement.
+                  MFA policy details are unavailable. Reload the page before changing this userÃ¢â‚¬â„¢s requirement.
                 </p>
               )}
             </fieldset>
@@ -509,7 +503,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
     <MfaConfirmDialog
       open={mfaConfirmOpen}
       title="Confirm MFA policy change"
-      description={`Changing ${user?.name ?? 'this user'}’s MFA requirement needs your own MFA confirmation.`}
+      description={`Changing ${user?.name ?? 'this user'}Ã¢â‚¬â„¢s MFA requirement needs your own MFA confirmation.`}
       confirmLabel="Save policy"
       confirmedUntil={forceMfaProof ? null : mfaStatus?.confirmed_until}
       forceProof={forceMfaProof}

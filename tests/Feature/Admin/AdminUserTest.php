@@ -43,6 +43,7 @@ class AdminUserTest extends TestCase
                 'last_name' => 'Case Manager',
                 'email' => 'new-cm@example.com',
                 'password' => 'Str0ng!Pass',
+                'password_confirmation' => 'Str0ng!Pass',
                 'role' => UserRole::CASE_MANAGER->value,
             ]);
 
@@ -80,13 +81,14 @@ class AdminUserTest extends TestCase
                 'last_name' => 'Person',
                 'email' => 'nope@example.com',
                 'password' => 'Str0ng!Pass',
+                'password_confirmation' => 'Str0ng!Pass',
                 'role' => UserRole::CASE_MANAGER->value,
             ]);
 
         $response->assertForbidden();
     }
 
-    // ── Direct creation with agency assignment ──────────────────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Direct creation with agency assignment Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
     public function test_admin_can_create_user_directly(): void
     {
@@ -97,6 +99,7 @@ class AdminUserTest extends TestCase
             'last_name' => 'Direct',
             'email' => 'jane.direct@example.com',
             'password' => 'Str0ng!Pass',
+            'password_confirmation' => 'Str0ng!Pass',
             'role' => UserRole::CASE_MANAGER->value,
             'agcy_id' => $agency->id,
         ];
@@ -133,6 +136,7 @@ class AdminUserTest extends TestCase
                 'last_name' => 'User',
                 'email' => 'taken@example.com',
                 'password' => 'Str0ng!Pass',
+                'password_confirmation' => 'Str0ng!Pass',
                 'role' => UserRole::CASE_MANAGER->value,
                 'agcy_id' => $agency->id,
             ]);
@@ -150,11 +154,48 @@ class AdminUserTest extends TestCase
                 'last_name' => 'Role',
                 'email' => 'badrole@example.com',
                 'password' => 'Str0ng!Pass',
+                'password_confirmation' => 'Str0ng!Pass',
                 'role' => UserRole::OFW->value,
                 'agcy_id' => $agency->id,
             ]);
 
         $response->assertSessionHasErrors(['role']);
+    }
+
+    public function test_direct_create_rejects_mismatched_confirmation(): void
+    {
+        $agency = Agency::factory()->create();
+
+        $response = $this->actingAsWithMfa($this->admin)->post(route('admin.users.store'), [
+            'first_name' => 'Mis',
+            'last_name' => 'Match',
+            'email' => 'mismatch@example.com',
+            'password' => 'Str0ng!Pass',
+            'password_confirmation' => 'Str0ng!Pass2',
+            'role' => UserRole::CASE_MANAGER->value,
+            'agcy_id' => $agency->id,
+        ]);
+
+        $response->assertSessionHasErrors(['password']);
+        $this->assertDatabaseMissing('users', ['email' => 'mismatch@example.com']);
+    }
+
+    public function test_direct_create_rejects_password_over_max_length(): void
+    {
+        $agency = Agency::factory()->create();
+        $tooLong = str_repeat('aB3!', 17);
+
+        $response = $this->actingAsWithMfa($this->admin)->post(route('admin.users.store'), [
+            'first_name' => 'Too',
+            'last_name' => 'Long',
+            'email' => 'toolong@example.com',
+            'password' => $tooLong,
+            'password_confirmation' => $tooLong,
+            'role' => UserRole::CASE_MANAGER->value,
+            'agcy_id' => $agency->id,
+        ]);
+
+        $response->assertSessionHasErrors(['password']);
     }
 
     public function test_direct_create_rejects_weak_password(): void
@@ -168,6 +209,7 @@ class AdminUserTest extends TestCase
             'last_name' => 'Pass',
             'email' => 'weak1@example.com',
             'password' => 'Sh0rt!',
+            'password_confirmation' => 'Sh0rt!',
             'role' => UserRole::CASE_MANAGER->value,
             'agcy_id' => $agency->id,
         ]);
@@ -179,6 +221,7 @@ class AdminUserTest extends TestCase
             'last_name' => 'Pass 2',
             'email' => 'weak2@example.com',
             'password' => 'lowercase1!',
+            'password_confirmation' => 'lowercase1!',
             'role' => UserRole::CASE_MANAGER->value,
             'agcy_id' => $agency->id,
         ]);
@@ -190,6 +233,7 @@ class AdminUserTest extends TestCase
             'last_name' => 'Pass 3',
             'email' => 'weak3@example.com',
             'password' => 'NoNumbers!',
+            'password_confirmation' => 'NoNumbers!',
             'role' => UserRole::CASE_MANAGER->value,
             'agcy_id' => $agency->id,
         ]);
@@ -201,6 +245,7 @@ class AdminUserTest extends TestCase
             'last_name' => 'Pass 4',
             'email' => 'weak4@example.com',
             'password' => 'NoSymbols1',
+            'password_confirmation' => 'NoSymbols1',
             'role' => UserRole::CASE_MANAGER->value,
             'agcy_id' => $agency->id,
         ]);
@@ -218,6 +263,7 @@ class AdminUserTest extends TestCase
             'last_name' => 'Not Create',
             'email' => 'shouldnot@example.com',
             'password' => 'Str0ng!Pass',
+            'password_confirmation' => 'Str0ng!Pass',
             'role' => UserRole::CASE_MANAGER->value,
             'agcy_id' => $agency->id,
         ];
@@ -242,6 +288,7 @@ class AdminUserTest extends TestCase
                 'last_name' => 'Ready',
                 'email' => 'login.ready@example.com',
                 'password' => $password,
+                'password_confirmation' => $password,
                 'role' => UserRole::CASE_MANAGER->value,
                 'agcy_id' => $agency->id,
             ]);
@@ -567,6 +614,7 @@ class AdminUserTest extends TestCase
                 'email' => $target->email,
                 'role' => $target->role,
                 'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'N3w-P@ss!word',
                 'current_password' => 'P@ssw0rd!',
             ]);
 
@@ -734,7 +782,7 @@ class AdminUserTest extends TestCase
         Mail::assertNotQueued(UserInviteMail::class);
     }
 
-    // ── Invite route shape and password complexity ──────────────────────────
+    // Ã¢â€â‚¬Ã¢â€â‚¬ Invite route shape and password complexity Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
     public function test_getting_invite_redirects_to_the_users_page(): void
     {
@@ -806,6 +854,28 @@ class AdminUserTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => 'register2@example.com',
         ]);
+    }
+
+    public function test_invite_registration_rejects_mismatched_confirmation(): void
+    {
+        $rawToken = Str::random(64);
+        UserInvite::create([
+            'email' => 'register4@example.com',
+            'role' => UserRole::CASE_MANAGER->value,
+            'token_hash' => hash('sha256', $rawToken),
+            'expires_at' => now()->addDays(7),
+            'created_by' => User::factory()->create(['role' => UserRole::ADMIN->value])->id,
+        ]);
+
+        $response = $this->post("/invite/{$rawToken}", [
+            'first_name' => 'Test',
+            'last_name' => 'User',
+            'password' => 'P@ssw0rd!',
+            'password_confirmation' => 'P@ssw0rd?',
+        ]);
+
+        $response->assertSessionHasErrors('password');
+        $this->assertDatabaseMissing('users', ['email' => 'register4@example.com']);
     }
 
     public function test_invite_registration_rejects_password_without_symbol(): void

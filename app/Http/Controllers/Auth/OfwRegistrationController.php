@@ -54,7 +54,7 @@ class OfwRegistrationController extends Controller
         $validated = $request->validate([
             'avatar' => 'prohibited',
             'email' => 'required|string|lowercase|email|max:255',
-            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()],
+            'password' => ['required', 'confirmed', Password::defaults()],
         ] + $this->identityRules(requireDemographics: true) + $this->removedProfileRules());
 
         $oldPhoto = $request->session()->get('pending_registration.photo_key');

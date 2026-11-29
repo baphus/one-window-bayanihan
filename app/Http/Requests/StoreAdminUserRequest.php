@@ -20,7 +20,7 @@ class StoreAdminUserRequest extends FormRequest
     {
         return $this->identityRules() + [
             'email' => ['required', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
             'role' => ['required', 'in:'.implode(',', UserRole::staffValues())],
             'agcy_id' => ['nullable', 'exists:agencies,id'],
         ];

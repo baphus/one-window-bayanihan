@@ -55,7 +55,7 @@ class RegisterViaInviteController extends Controller
             'suffix' => 'nullable|string|max:50',
             'date_of_birth' => 'nullable|date_format:Y-m-d|before:today',
             'sex' => 'nullable|in:MALE,FEMALE',
-            'password' => ['required', 'string', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
             'password_confirmation' => 'required|string',
             'position' => 'nullable|string|max:255',
             'department' => 'nullable|string|max:255',

@@ -3,6 +3,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AppFooter from '@/Components/landing/AppFooter';
 import AppHeader from '@/Components/landing/AppHeader';
 import AvatarPicker from '@/Components/AvatarPicker';
+import PasswordInput from '@/Components/PasswordInput';
 import IdentityFields, { emptyIdentity } from '@/Components/IdentityFields';
 import displayName from '@/utils/displayName';
 
@@ -16,10 +17,9 @@ export default function RegisterViaInvite({ invite }) {
         contact_number: '',
     });
 
-    const [showPassword, setShowPassword] = useState(false);
     const [avatarFile, setAvatarFile] = useState(null);
     const [submitting, setSubmitting] = useState(false);
-    const roles = usePage().props.roles ?? {};
+    const { roles = {}, passwordRules } = usePage().props;
 
     const busy = processing || submitting;
 
@@ -45,25 +45,6 @@ export default function RegisterViaInvite({ invite }) {
             onFinish: () => setSubmitting(false),
         });
     };
-
-    // Password strength calculation
-    const getPasswordStrength = () => {
-        const pw = data.password;
-        if (!pw) return { score: 0, label: '', color: '' };
-        let score = 0;
-        if (pw.length >= 8) score++;
-        if (pw.length >= 12) score++;
-        if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
-        if (/\d/.test(pw)) score++;
-        if (/[^a-zA-Z0-9]/.test(pw)) score++;
-
-        if (score <= 2) return { score, label: 'Weak', color: 'bg-red-500' };
-        if (score <= 3) return { score, label: 'Fair', color: 'bg-amber-500' };
-        if (score <= 4) return { score, label: 'Good', color: 'bg-blue-500' };
-        return { score, label: 'Strong', color: 'bg-success' };
-    };
-
-    const strength = getPasswordStrength();
 
     const roleLabels = {
         ADMIN: 'System Admin',
@@ -146,49 +127,28 @@ export default function RegisterViaInvite({ invite }) {
                                 <IdentityFields data={data} setData={setData} errors={errors} variant="brand" />
 
                                 {/* Password */}
-                                <div>
-                                    <label className="mb-2 block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Password</label>
-                                    <div className="relative">
-                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant/40 text-[20px] material-symbols-outlined">lock</span>
-                                        <input
-                                            type={showPassword ? 'text' : 'password'}
-                                            value={data.password}
-                                            onChange={(e) => setData('password', e.target.value)}
-                                            className="w-full border border-outline-variant bg-surface-container px-4 py-3 pl-12 pr-12 text-sm focus:border-primary focus:outline-none rounded-md"
-                                            required
-                                        />
-                                        <button type="button" onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant/40 hover:text-primary">
-                                            <span className="material-symbols-outlined text-[20px]">{showPassword ? 'visibility_off' : 'visibility'}</span>
-                                        </button>
-                                    </div>
-                                    {errors.password && <p className="mt-1 text-xs font-semibold text-error">{errors.password}</p>}
+                                <PasswordInput
+                                    id="invite-password"
+                                    label="Password"
+                                    value={data.password}
+                                    onChange={(value) => setData('password', value)}
+                                    error={errors.password}
+                                    autoComplete="new-password"
+                                    required
+                                    showStrengthMeter
+                                    rules={passwordRules}
+                                    confirmation={data.password_confirmation}
+                                />
 
-                                    {/* Strength indicator */}
-                                    {data.password && (
-                                        <div className="mt-2">
-                                            <div className="flex gap-1 mb-1">
-                                                {[1, 2, 3, 4, 5].map((i) => (
-                                                    <div key={i} className={`h-1 flex-1 rounded-full ${i <= strength.score ? strength.color : 'bg-slate-200'}`} />
-                                                ))}
-                                            </div>
-                                            <p className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">{strength.label}</p>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Password Confirmation */}
-                                <div>
-                                    <label className="mb-2 block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Confirm Password</label>
-                                    <input
-                                        type="password"
-                                        value={data.password_confirmation}
-                                        onChange={(e) => setData('password_confirmation', e.target.value)}
-                                        className="w-full border border-outline-variant bg-surface-container px-4 py-3 text-sm focus:border-primary focus:outline-none rounded-md"
-                                        required
-                                    />
-                                    {errors.password_confirmation && <p className="mt-1 text-xs font-semibold text-error">{errors.password_confirmation}</p>}
-                                </div>
+                                <PasswordInput
+                                    id="invite-password-confirmation"
+                                    label="Confirm Password"
+                                    value={data.password_confirmation}
+                                    onChange={(value) => setData('password_confirmation', value)}
+                                    error={errors.password_confirmation}
+                                    autoComplete="new-password"
+                                    required
+                                />
 
                                 {/* Optional fields */}
                                 <div className="border-t border-outline-variant pt-5 mt-5">
