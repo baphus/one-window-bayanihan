@@ -39,10 +39,10 @@ describe('RegisterViaInvite password fields', () => {
     it('shows the requirement checklist and ticks rules as they are met', () => {
         const { container } = render(<RegisterViaInvite invite={invite} />);
 
-        expect(screen.getByText('Must include an uppercase letter')).toBeInTheDocument();
+        expect(screen.getAllByText('Must include an uppercase letter')[0]).toBeInTheDocument();
 
         const before = container.querySelectorAll('.text-green-600').length;
-        fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Str0ng!Pass' } });
+        fireEvent.change(document.getElementById('invite-password'), { target: { value: 'Str0ng!Pass' } });
 
         expect(container.querySelectorAll('.text-green-600').length).toBeGreaterThan(before);
     });
@@ -50,9 +50,9 @@ describe('RegisterViaInvite password fields', () => {
     it('flags a confirmation that does not match', () => {
         render(<RegisterViaInvite invite={invite} />);
 
-        fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Str0ng!Pass' } });
-        fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'nope' } });
+        fireEvent.change(document.getElementById('invite-password'), { target: { value: 'Str0ng!Pass' } });
+        fireEvent.change(document.getElementById('invite-password-confirm'), { target: { value: 'nope' } });
 
-        expect(screen.getByText('Passwords do not match')).toBeInTheDocument();
+        expect(screen.getAllByText('Passwords do not match')[0]).toBeInTheDocument();
     });
 });

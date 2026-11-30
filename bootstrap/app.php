@@ -6,6 +6,7 @@ use App\Http\Middleware\CheckUserActive;
 use App\Http\Middleware\ContentSecurityPolicy;
 use App\Http\Middleware\EnsureMfaChallenge;
 use App\Http\Middleware\EnsureMfaSession;
+use App\Http\Middleware\EnsureOfwAccountReady;
 use App\Http\Middleware\EnsurePendingRegistration;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LogContext;
@@ -41,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(LogContext::class);
         $middleware->append(SecurityHeaders::class);
+        $middleware->prepend(ContentSecurityPolicy::class);
 
         // Use browser-provided origin metadata for CSRF protection. Besides
         // rejecting cross-origin writes, this prevents Laravel from emitting
@@ -79,10 +81,10 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $middleware->web(
-            prepend: [ContentSecurityPolicy::class],
             append: [
                 CheckUserActive::class,
                 EnsureMfaSession::class,
+                EnsureOfwAccountReady::class,
                 CheckMfaEnrolled::class,
                 HandleInertiaRequests::class,
                 AddLinkHeadersForPreloadedAssets::class,
