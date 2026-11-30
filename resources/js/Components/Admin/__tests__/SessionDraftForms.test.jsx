@@ -26,22 +26,24 @@ vi.mock('@/Components/AvatarPicker', () => ({ default: () => null }));
 vi.mock('@/Components/PasswordStrengthMeter', () => ({ default: () => null }));
 vi.mock('@/Components/InputError', () => ({ default: () => null }));
 vi.mock('@/Components/Select', () => ({ default: (props) => <select {...props} /> }));
-vi.mock('@/Components/DraftControls', () => ({ default: ({ onClear }) => <button type="button" onClick={onClear}>Clear saved draft</button> }));
+vi.mock('@/Components/DraftControls', async () => {
+  const React = await import('react');
+  return { default: ({ status }) => React.createElement('p', { role: 'status' }, status) };
+});
 
 globalThis.route = (name, id) => id === undefined ? `/${name}` : `/${name}/${id}`;
 
 describe('session drafts on admin forms', () => {
   beforeEach(() => sessionStorage.clear());
 
-  it('keeps user credentials, status, MFA, and photo out of stored draft; clear restores original baseline', async () => {
+  it('keeps user credentials, status, MFA, and photo out of stored draft without a clear button', async () => {
     const { container } = render(<UserFormModal user={{ id: 'user-9', role: 'ADMIN', email: 'old@example.test', is_active: true }} agencies={[]} />);
     fireEvent.change(screen.getByLabelText(/Email Address/), { target: { value: 'new@example.test' } });
     await waitFor(() => expect(sessionStorage.length).toBeGreaterThan(0));
     const text = [...Array(sessionStorage.length)].map((_, i) => sessionStorage.getItem(sessionStorage.key(i))).join(' ');
     expect(text).toContain('new@example.test');
     expect(text).not.toMatch(/password|is_active|mfa_|profile_picture|remove_profile_picture/i);
-    fireEvent.click(screen.getByRole('button', { name: 'Clear saved draft' }));
-    await waitFor(() => expect(screen.getByLabelText(/Email Address/)).toHaveValue('old@example.test'));
+    expect(screen.queryByRole('button', { name: 'Clear saved draft' })).not.toBeInTheDocument();
     expect(container).toBeInTheDocument();
   });
 
@@ -57,9 +59,6 @@ describe('session drafts on admin forms', () => {
     view.unmount();
     render(<ServiceFormModal service={service} allAgencies={[{ id: 'agency-2', name: 'Agency' }]} />);
     await waitFor(() => expect(screen.getByDisplayValue('7')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Clear saved draft' }));
-    await waitFor(() => expect(screen.getByDisplayValue('Legal aid')).toBeInTheDocument());
-    expect(screen.getByDisplayValue('Passport')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('5')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear saved draft' })).not.toBeInTheDocument();
   });
 });

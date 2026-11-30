@@ -10,14 +10,16 @@ vi.mock('@/Components/InputError', () => ({ default: () => null }));
 describe('PasswordInput', () => {
   it('shows Required without policy guide on mandatory existing-password fields', () => {
     render(<PasswordInput id="pw" label="Current password" value="" onChange={() => {}} required rules={{ min_length: 8 }} />);
-    expect(screen.getByText('Required')).toBeInTheDocument();
+    expect(screen.getByText('*')).toBeInTheDocument();
+    expect(screen.getByText('Required')).toHaveClass('sr-only');
     expect(screen.getByLabelText(/Current password/)).toBeRequired();
     expect(screen.queryByTestId('strength-guide')).not.toBeInTheDocument();
   });
 
   it('shows policy guide only when explicitly requested for a new password', () => {
     render(<PasswordInput id="pw" label="New password" value="" onChange={() => {}} required showStrengthMeter rules={{ min_length: 8 }} />);
-    expect(screen.getByText('Required')).toBeInTheDocument();
+    expect(screen.getByText('*')).toBeInTheDocument();
+    expect(screen.getByText('Required')).toHaveClass('sr-only');
     expect(screen.getByTestId('strength-guide')).toHaveAttribute('data-rules', JSON.stringify({ min_length: 8 }));
   });
 

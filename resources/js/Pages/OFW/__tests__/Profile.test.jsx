@@ -54,6 +54,7 @@ describe('OFW account settings', () => {
 
         expect(screen.getByLabelText(/first name/i)).toHaveValue('Juan');
         expect(screen.getByLabelText(/last name/i)).toHaveValue('Cruz');
+        expect(screen.queryByText(/draft/i)).not.toBeInTheDocument();
         expect(screen.getByLabelText(/date of birth/i)).toHaveValue('1990-01-01');
         expect(screen.getByLabelText(/^sex/i)).toHaveTextContent('Male');
         expect(screen.getByText('juan@example.com')).toBeInTheDocument();

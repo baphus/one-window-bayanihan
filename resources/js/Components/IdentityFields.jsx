@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import InputError from '@/Components/InputError';
 import Select from '@/Components/Select';
 import { getMaximumBirthDate } from '@/lib/dates';
@@ -38,6 +39,9 @@ export default function IdentityFields({ data, setData, errors = {}, requireDemo
   const input = INPUT[variant] ?? INPUT.default;
   const select = SELECT[variant] ?? SELECT.default;
   const label = LABEL[variant] ?? LABEL.default;
+  const [dobTouched, setDobTouched] = useState(false);
+  const localDobError = dobTouched && ((requireDemographics && !data.date_of_birth) || (data.date_of_birth && data.date_of_birth > getMaximumBirthDate())) ? 'Please enter a valid date of birth.' : '';
+  const dobError = errors.date_of_birth || localDobError;
   const error = (name) => <InputError message={errors[name]} className="mt-1" />;
   const field = (name, text, required = false) => (
     <div>
@@ -93,16 +97,23 @@ export default function IdentityFields({ data, setData, errors = {}, requireDemo
           type="date"
           value={data.date_of_birth ?? ''}
           onChange={(event) => {
-            event.target.setCustomValidity('');
-            setData('date_of_birth', event.target.value);
+            const value = event.target.value;
+            event.target.setCustomValidity(value && value > getMaximumBirthDate() ? 'Please enter a valid date of birth.' : '');
+            setData('date_of_birth', value);
           }}
-          onInvalid={(event) => event.currentTarget.setCustomValidity('Must be at least 16 years old.')}
-          className={input}
+          onBlur={() => setDobTouched(true)}
+          onInvalid={(event) => {
+            setDobTouched(true);
+            event.currentTarget.setCustomValidity(event.currentTarget.value && event.currentTarget.value > getMaximumBirthDate() ? 'Please enter a valid date of birth.' : '');
+          }}
+          aria-invalid={dobError ? 'true' : undefined}
+          aria-describedby={dobError ? 'identity-date_of_birth-error' : undefined}
+          className={`${input} ${dobError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`}
           required={requireDemographics}
           max={getMaximumBirthDate()}
           autoComplete="bday"
         />
-        {error('date_of_birth')}
+        {errors.date_of_birth ? error('date_of_birth') : localDobError ? <InputError id="identity-date_of_birth-error" message={localDobError} className="mt-1" /> : null}
       </div>
       <div>
         <label className={label} htmlFor="identity-sex">

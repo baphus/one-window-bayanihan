@@ -252,6 +252,9 @@ export default function CaseIntakeForm({ form, mode = 'public', options = {}, on
     const [occupationOther, setOccupationOther] = useState(false);
     const [documentSizeErrors, setDocumentSizeErrors] = useState({});
     const [emailErrors, setEmailErrors] = useState({});
+    const [dobTouched, setDobTouched] = useState(false);
+    const localDobError = dobTouched && data.date_of_birth && (data.date_of_birth > getMaximumBirthDate() || (data.intake_date && data.date_of_birth > data.intake_date)) ? 'Please enter a valid date of birth.' : '';
+    const dobError = errors.date_of_birth || localDobError;
     const [assistanceError, setAssistanceError] = useState(false);
 
     function submitWithEmailValidation(event) {
@@ -414,7 +417,8 @@ export default function CaseIntakeForm({ form, mode = 'public', options = {}, on
                         </Select>
                     </Field>
                     <Field label="Date of birth" htmlFor="intake-dob" required error={errors.date_of_birth} hint={ageAtIntake !== null ? `Age at intake: ${ageAtIntake}` : 'Age is shown from the date of birth and intake date.'}>
-                        <input id="intake-dob" type="date" value={data.date_of_birth} onChange={(e) => { e.target.setCustomValidity(''); setData('date_of_birth', e.target.value); }} onInvalid={(e) => e.currentTarget.setCustomValidity(e.currentTarget.value > getMaximumBirthDate() ? 'Must be at least 16 years old.' : 'Birth date must not be after intake date.')} className={INPUT} max={data.intake_date && data.intake_date < getMaximumBirthDate() ? data.intake_date : getMaximumBirthDate()} />
+                        <input id="intake-dob" type="date" value={data.date_of_birth} onChange={(e) => { const value = e.target.value; e.target.setCustomValidity(value && (value > getMaximumBirthDate() || (data.intake_date && value > data.intake_date)) ? 'Please enter a valid date of birth.' : ''); setData('date_of_birth', value); setDobTouched(true); }} onBlur={() => setDobTouched(true)} onInvalid={(e) => { setDobTouched(true); e.currentTarget.setCustomValidity(e.currentTarget.value && (e.currentTarget.value > getMaximumBirthDate() || (data.intake_date && e.currentTarget.value > data.intake_date)) ? 'Please enter a valid date of birth.' : ''); }} aria-invalid={dobError ? 'true' : undefined} aria-describedby={dobError ? 'intake-dob-error' : undefined} className={`${INPUT} ${dobError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`} max={data.intake_date && data.intake_date < getMaximumBirthDate() ? data.intake_date : getMaximumBirthDate()} />
+                        {errors.date_of_birth ? null : localDobError && <InputError id="intake-dob-error" message={localDobError} className="mt-1" />}
                     </Field>
                     <Field label="Sex" htmlFor="intake-sex" required error={errors.sex}>
                         <Select id="intake-sex" value={data.sex} onChange={(e) => setData('sex', e.target.value)} className="h-10 w-full px-3 text-[13px]">
@@ -436,7 +440,7 @@ export default function CaseIntakeForm({ form, mode = 'public', options = {}, on
                     </Field>
                     {isStaff && (
                         <Field label="Intake date" htmlFor="intake-date" required error={errors.intake_date} hint="Age at intake is fixed from this date.">
-                            <input id="intake-date" type="date" value={data.intake_date} onChange={(e) => setData('intake_date', e.target.value)} className={INPUT} />
+                            <input id="intake-date" type="date" value={data.intake_date} onChange={(e) => { setData('intake_date', e.target.value); document.getElementById('intake-dob')?.setCustomValidity(''); }} className={INPUT} />
                         </Field>
                     )}
                 </div>
