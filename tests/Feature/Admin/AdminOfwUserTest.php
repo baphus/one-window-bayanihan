@@ -138,7 +138,7 @@ class AdminOfwUserTest extends TestCase
         $this->actingAs($ofw)->get(route('dashboard'))->assertRedirect(route('password.temporary.edit'));
         $this->get(route('password.temporary.edit'))->assertOk();
         $this->post(route('password.temporary.update'), [
-            'current_password' => 'Str0ng!Temporary', 'password' => 'Str0ng!Temporary', 'password_confirmation' => 'Str0ng!Temporary', 'password_confirmation' => 'Str0ng!Temporary',
+            'current_password' => 'Str0ng!Temporary', 'password' => 'Str0ng!Temporary', 'password_confirmation' => 'Str0ng!Temporary',
         ])->assertSessionHasErrors('password');
         $this->post(route('password.temporary.update'), [
             'current_password' => 'Str0ng!Temporary', 'password' => 'New!Password123', 'password_confirmation' => 'New!Password123',

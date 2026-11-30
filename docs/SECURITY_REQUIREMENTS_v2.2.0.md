@@ -33,7 +33,7 @@ Layer 6: Data Protection (PII encryption, audit logging, RLS — forced on 7 tab
 
 ### Password Policy
 
-New passwords must be 8 to 64 characters with a lowercase letter, an uppercase letter, a number and a symbol. The values live in `config/auth.php` (`password_policy`). `Password::defaults()` (`AppServiceProvider`) and the shared `passwordRules` Inertia prop both read them, so server validation and the client checklist match. Every flow that sets a password uses `Password::defaults()` plus `confirmed`: OFW registration, staff invite acceptance, admin user creation, the admin edit path, password reset, and self-service change. Forms show the checklist through `PasswordInput` with `showStrengthMeter`. The 64-character cap keeps below bcrypt's 72-byte limit. There is no breach-list check and no password history.
+New passwords must be 8 to 64 characters with a lowercase letter, an uppercase letter, a number and a symbol. The values live in `config/auth.php` (`password_policy`). `Password::defaults()` (`AppServiceProvider`) and the shared `passwordRules` Inertia prop both read them, so server validation and the client checklist match. Every flow that sets a password uses `Password::defaults()` plus `confirmed`: OFW registration, staff invite acceptance, admin user creation, the admin edit path, password reset, and self-service change. Forms show the requirement checklist and a match indicator through `PasswordStrengthMeter`, either via `PasswordInput` (with `showStrengthMeter`) or directly on the admin user modal and invite registration page. The 64-character cap keeps below bcrypt's 72-byte limit. There is no breach-list check and no password history.
 
 ### Rate Limiting on Auth
 
