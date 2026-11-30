@@ -21,13 +21,10 @@ vi.mock('@/Components/ui/KpiCard', () => ({
 // Only the sections the reports page actually renders are mocked; the
 // component list here is kept in step with Reports/Index -> CasesTab /
 // ReferralsTab so a deleted section can never linger as a stale mock.
-vi.mock('@/Components/Reports/TopServiceRequestedCard', () => ({ default: () => null }));
 vi.mock('@/Components/Reports/DateRangePicker', () => ({ default: () => null }));
 vi.mock('@/Components/Reports/AgencyFilter', () => ({ default: () => null }));
 vi.mock('@/Components/Reports/ProvinceCityFilter', () => ({ default: () => null }));
 vi.mock('@/Components/Reports/ExportButtons', () => ({ default: () => null }));
-vi.mock('@/Components/Reports/TrendIndicator', () => ({ default: () => null }));
-vi.mock('@/Components/Reports/Sparkline', () => ({ default: () => null }));
 vi.mock('@/Pages/Reports/sections/GeographicMapSection', () => ({ default: () => null }));
 vi.mock('@/Pages/Reports/sections/LazyTrendChart', () => ({ default: () => null }));
 vi.mock('@/Pages/Reports/sections/ReferralTrendsSection', () => ({ default: () => null }));
