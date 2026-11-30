@@ -218,7 +218,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
         return;
       }
 
-      if (isOfw && data.password !== data.password_confirmation) {
+      if (isCreateMode && data.password !== data.password_confirmation) {
         setError('password_confirmation', 'Passwords do not match.');
         return;
       }
@@ -379,7 +379,6 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                         required
                       />
                       <InputError message={emailForm.errors.admin_password} className="mt-1" />
-                      <PasswordStrengthMeter value={emailForm.data.admin_password} rules={passwordRules} showAll />
                     </div>
                     <div className="flex justify-end gap-2">
                       <button

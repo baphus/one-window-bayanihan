@@ -34,6 +34,15 @@ class OfwRegistrationTest extends TestCase
         ])->assertSessionHasErrors('password');
     }
 
+    public function test_registration_rejects_password_over_max_length(): void
+    {
+        $tooLong = str_repeat('aB3!', 17);
+
+        $this->post(route('register.store'), [
+            'email' => 'ofw@example.test', 'password' => $tooLong, 'password_confirmation' => $tooLong,
+        ])->assertSessionHasErrors('password');
+    }
+
     public function test_registration_rejects_public_profile_payload(): void
     {
         $this->post(route('register.store'), [

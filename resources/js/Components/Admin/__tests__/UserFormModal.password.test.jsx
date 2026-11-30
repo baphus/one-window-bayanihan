@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+const { setError, post } = vi.hoisted(() => ({ setError: vi.fn(), post: vi.fn() }));
+
 vi.mock('@inertiajs/react', async () => {
     const { useState } = await import('react');
     return {
@@ -18,10 +20,10 @@ vi.mock('@inertiajs/react', async () => {
                 setData: (key, value) => setState((prev) => ({ ...prev, [key]: value })),
                 errors: {},
                 processing: false,
-                post: vi.fn(),
+                post,
                 patch: vi.fn(),
                 clearErrors: vi.fn(),
-                setError: vi.fn(),
+                setError,
                 transform: vi.fn(),
             };
         },
@@ -58,5 +60,16 @@ describe('UserFormModal password fields', () => {
 
         fireEvent.change(document.getElementById('user-create-password-confirm'), { target: { value: 'Str0ng!Pass' } });
         expect(screen.getByText('Passwords match')).toBeInTheDocument();
+    });
+
+    it('blocks submit for a staff account when the confirmation does not match', () => {
+        const { container } = renderCreate();
+
+        fireEvent.change(document.getElementById('user-create-password'), { target: { value: 'Str0ng!Pass' } });
+        fireEvent.change(document.getElementById('user-create-password-confirm'), { target: { value: 'Str0ng!Pas' } });
+        fireEvent.submit(container.querySelector('form'));
+
+        expect(setError).toHaveBeenCalledWith('password_confirmation', 'Passwords do not match.');
+        expect(post).not.toHaveBeenCalled();
     });
 });

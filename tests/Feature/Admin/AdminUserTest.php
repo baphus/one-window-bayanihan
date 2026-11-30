@@ -878,6 +878,29 @@ class AdminUserTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'register4@example.com']);
     }
 
+    public function test_invite_registration_rejects_password_over_max_length(): void
+    {
+        $rawToken = Str::random(64);
+        UserInvite::create([
+            'email' => 'register5@example.com',
+            'role' => UserRole::CASE_MANAGER->value,
+            'token_hash' => hash('sha256', $rawToken),
+            'expires_at' => now()->addDays(7),
+            'created_by' => User::factory()->create(['role' => UserRole::ADMIN->value])->id,
+        ]);
+        $tooLong = str_repeat('aB3!', 17);
+
+        $response = $this->post("/invite/{$rawToken}", [
+            'first_name' => 'Test',
+            'last_name' => 'User',
+            'password' => $tooLong,
+            'password_confirmation' => $tooLong,
+        ]);
+
+        $response->assertSessionHasErrors('password');
+        $this->assertDatabaseMissing('users', ['email' => 'register5@example.com']);
+    }
+
     public function test_invite_registration_rejects_password_without_symbol(): void
     {
         $rawToken = Str::random(64);
