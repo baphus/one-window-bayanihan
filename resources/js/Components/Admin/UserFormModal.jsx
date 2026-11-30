@@ -6,7 +6,7 @@ import MfaConfirmDialog from '@/Components/MfaConfirmDialog';
 import useMfaStatus from '@/Hooks/useMfaStatus';
 import IdentityFields, { emptyIdentity } from '@/Components/IdentityFields';
 import AvatarPicker from '@/Components/AvatarPicker';
-import PasswordStrengthMeter from '@/Components/PasswordStrengthMeter';
+import PasswordInput from '@/Components/PasswordInput';
 import useSessionDraft from '@/Hooks/useSessionDraft';
 import DraftControls from '@/Components/DraftControls';
 import { useMemo } from 'react';
@@ -479,41 +479,31 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
             {isCreateMode && (
               <>
                 <div>
-                  <label htmlFor="user-create-password" className="block text-sm font-medium text-slate-700">{isOfw ? 'Temporary Password' : 'Password'} <span className="ml-1 text-xs font-normal text-slate-500">Required</span></label>
-                  <input
+                  <PasswordInput
                     id="user-create-password"
-                    type="password"
+                    label={<>{isOfw ? 'Temporary Password' : 'Password'} <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
                     value={data.password}
-                    onChange={(e) => setData('password', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
-                    placeholder="Minimum 8 characters"
-                    required
-                    minLength={8}
+                    onChange={(value) => setData('password', value)}
+                    error={errors.password}
                     autoComplete="new-password"
+                    required
+                    showStrengthMeter
+                    rules={passwordRules}
+                    confirmation={data.password_confirmation}
                   />
-                  <InputError message={errors.password} className="mt-1" />
-                  <PasswordStrengthMeter value={data.password} rules={passwordRules} showAll />
                   {isOfw && (
                     <p className="mt-1 text-xs text-slate-500">Hand this password over manually outside the app. The citizen must replace it before using the app.</p>
                   )}
                 </div>
-                <div>
-                  <label htmlFor="user-create-password-confirm" className="block text-sm font-medium text-slate-700">Confirm Password <span className="ml-1 text-xs font-normal text-slate-500">Required</span></label>
-                  <input
-                    id="user-create-password-confirm"
-                    type="password"
-                    value={data.password_confirmation}
-                    onChange={(e) => setData('password_confirmation', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
-                    placeholder="Re-enter password"
-                    required
-                    minLength={8}
-                    autoComplete="new-password"
-                  />
-                  <InputError message={errors.password_confirmation} className="mt-1" />
-                  <PasswordStrengthMeter value={data.password} rules={passwordRules} confirmation={data.password_confirmation} showAll />
-                </div>
-              </>
+                <PasswordInput
+                  id="user-create-password-confirm"
+                  label={<>Confirm Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                  value={data.password_confirmation}
+                  onChange={(value) => setData('password_confirmation', value)}
+                  error={errors.password_confirmation}
+                  autoComplete="new-password"
+                  required
+                />              </>
             )}
 
             {/* Email Verified badge (edit only — display only) */}
@@ -766,36 +756,28 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                 Set a temporary password for manual handover outside the app. The citizen must replace it before using the app.
               </p>
 
-              <div>
-                <label htmlFor="ofw-password" className="block text-sm font-medium text-slate-700">New temporary password <span className="ml-1 text-xs font-normal text-slate-500">Required</span></label>
-                <input
-                  id="ofw-password"
-                  type="password"
-                  value={passwordForm.data.password}
-                  onChange={(e) => { passwordForm.setData('password', e.target.value); passwordForm.clearErrors('password'); }}
-                  className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
-                  autoComplete="new-password"
-                  required
-                />
-                <InputError message={passwordForm.errors.password} className="mt-1" />
-                <PasswordStrengthMeter value={passwordForm.data.password} rules={passwordRules} showAll />
-              </div>
+              <PasswordInput
+                id="ofw-password"
+                label={<>New temporary password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                value={passwordForm.data.password}
+                onChange={(value) => { passwordForm.setData('password', value); passwordForm.clearErrors('password'); }}
+                error={passwordForm.errors.password}
+                autoComplete="new-password"
+                required
+                showStrengthMeter
+                rules={passwordRules}
+                confirmation={passwordForm.data.password_confirmation}
+              />
 
-              <div>
-                <label htmlFor="ofw-password-confirmation" className="block text-sm font-medium text-slate-700">Confirm temporary password <span className="ml-1 text-xs font-normal text-slate-500">Required</span></label>
-                <input
-                  id="ofw-password-confirmation"
-                  type="password"
-                  value={passwordForm.data.password_confirmation}
-                  onChange={(e) => { passwordForm.setData('password_confirmation', e.target.value); passwordForm.clearErrors('password_confirmation'); }}
-                  className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
-                  autoComplete="new-password"
-                  required
-                />
-                <InputError message={passwordForm.errors.password_confirmation} className="mt-1" />
-                <PasswordStrengthMeter value={passwordForm.data.password} rules={passwordRules} confirmation={passwordForm.data.password_confirmation} showAll />
-              </div>
-
+              <PasswordInput
+                id="ofw-password-confirmation"
+                label={<>Confirm temporary password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                value={passwordForm.data.password_confirmation}
+                onChange={(value) => { passwordForm.setData('password_confirmation', value); passwordForm.clearErrors('password_confirmation'); }}
+                error={passwordForm.errors.password_confirmation}
+                autoComplete="new-password"
+                required
+              />
               <div>
                 <label htmlFor="ofw-admin-password" className="block text-sm font-medium text-slate-700">Your current admin password <span className="ml-1 text-xs font-normal text-slate-500">Required</span></label>
                 <input

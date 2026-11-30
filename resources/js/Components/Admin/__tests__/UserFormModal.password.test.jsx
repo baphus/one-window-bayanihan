@@ -72,4 +72,13 @@ describe('UserFormModal password fields', () => {
         expect(setError).toHaveBeenCalledWith('password_confirmation', 'Passwords do not match.');
         expect(post).not.toHaveBeenCalled();
     });
+
+    it('offers a show/hide toggle on both password fields', () => {
+        renderCreate();
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Show password' })[0]);
+        expect(document.getElementById('user-create-password')).toHaveAttribute('type', 'text');
+        expect(document.getElementById('user-create-password-confirm')).toHaveAttribute('type', 'password');
+        expect(screen.getAllByRole('button', { name: /password/i })).toHaveLength(2);
+    });
 });

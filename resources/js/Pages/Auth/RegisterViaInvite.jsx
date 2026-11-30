@@ -5,7 +5,7 @@ import AppHeader from '@/Components/landing/AppHeader';
 import AvatarPicker from '@/Components/AvatarPicker';
 import IdentityFields, { emptyIdentity } from '@/Components/IdentityFields';
 import displayName from '@/utils/displayName';
-import PasswordStrengthMeter from '@/Components/PasswordStrengthMeter';
+import PasswordInput from '@/Components/PasswordInput';
 
 export default function RegisterViaInvite({ invite }) {
     const { data, setData, processing, errors } = useForm({
@@ -16,8 +16,6 @@ export default function RegisterViaInvite({ invite }) {
         department: '',
         contact_number: '',
     });
-
-    const [showPassword, setShowPassword] = useState(false);
     const [avatarFile, setAvatarFile] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const { roles = {}, passwordRules } = usePage().props;
@@ -128,43 +126,28 @@ export default function RegisterViaInvite({ invite }) {
                                 <IdentityFields data={data} setData={setData} errors={errors} variant="brand" />
 
                                 {/* Password */}
-                                <div>
-                                    <label htmlFor="invite-password" className="mb-2 block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></label>
-                                    <div className="relative">
-                                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant/40 text-[20px] material-symbols-outlined">lock</span>
-                                        <input
-                                            id="invite-password"
-                                            type={showPassword ? 'text' : 'password'}
-                                            value={data.password}
-                                            onChange={(e) => setData('password', e.target.value)}
-                                            className="w-full border border-outline-variant bg-surface-container px-4 py-3 pl-12 pr-12 text-sm focus:border-primary focus:outline-none rounded-md"
-                                            required
-                                        />
-                                        <button type="button" onClick={() => setShowPassword(!showPassword)}
-                                            className="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant/40 hover:text-primary">
-                                            <span className="material-symbols-outlined text-[20px]">{showPassword ? 'visibility_off' : 'visibility'}</span>
-                                        </button>
-                                    </div>
-                                    {errors.password && <p className="mt-1 text-xs font-semibold text-error">{errors.password}</p>}
+                                <PasswordInput
+                                    id="invite-password"
+                                    label={<>Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                                    value={data.password}
+                                    onChange={(value) => setData('password', value)}
+                                    error={errors.password}
+                                    autoComplete="new-password"
+                                    required
+                                    showStrengthMeter
+                                    rules={passwordRules}
+                                    confirmation={data.password_confirmation}
+                                />
 
-                                    <PasswordStrengthMeter value={data.password} rules={passwordRules} showAll />
-                                </div>
-
-                                {/* Password Confirmation */}
-                                <div>
-                                    <label htmlFor="invite-password-confirm" className="mb-2 block text-xs font-bold uppercase tracking-widest text-on-surface-variant">Confirm Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></label>
-                                    <input
-                                        id="invite-password-confirm"
-                                        type="password"
-                                        value={data.password_confirmation}
-                                        onChange={(e) => setData('password_confirmation', e.target.value)}
-                                        className="w-full border border-outline-variant bg-surface-container px-4 py-3 text-sm focus:border-primary focus:outline-none rounded-md"
-                                        required
-                                    />
-                                    {errors.password_confirmation && <p className="mt-1 text-xs font-semibold text-error">{errors.password_confirmation}</p>}
-                                    <PasswordStrengthMeter value={data.password} rules={passwordRules} confirmation={data.password_confirmation} showAll />
-                                </div>
-
+                                <PasswordInput
+                                    id="invite-password-confirm"
+                                    label={<>Confirm Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                                    value={data.password_confirmation}
+                                    onChange={(value) => setData('password_confirmation', value)}
+                                    error={errors.password_confirmation}
+                                    autoComplete="new-password"
+                                    required
+                                />
                                 {/* Optional fields */}
                                 <div className="border-t border-outline-variant pt-5 mt-5">
                                     <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-4">Optional Profile Details</p>

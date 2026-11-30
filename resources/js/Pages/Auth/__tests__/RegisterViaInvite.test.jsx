@@ -55,4 +55,11 @@ describe('RegisterViaInvite password fields', () => {
 
         expect(screen.getAllByText('Passwords do not match')[0]).toBeInTheDocument();
     });
+
+    it('offers a show/hide toggle on both password fields', () => {
+        render(<RegisterViaInvite invite={invite} />);
+
+        fireEvent.click(screen.getAllByRole('button', { name: 'Show password' })[1]);
+        expect(document.getElementById('invite-password-confirm')).toHaveAttribute('type', 'text');
+    });
 });
