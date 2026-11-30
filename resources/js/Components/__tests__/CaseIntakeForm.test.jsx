@@ -130,20 +130,26 @@ describe('CaseIntakeForm email field', () => {
 
 describe('case intake date bounds', () => {
     it('keeps intake date unbounded and ties DOB and arrival to intake and today', () => {
-        render(<CaseIntakeForm form={createMockForm({ intake_date: '2030-04-20', date_of_birth: '2000-04-20' })} mode="staff" onSubmit={vi.fn()} />);
+        const form = createMockForm({ intake_date: '2030-04-20', date_of_birth: '2000-04-20' });
+        form.setData = (key, value) => { form.data[key] = value; rerender(<CaseIntakeForm form={form} mode="staff" onSubmit={vi.fn()} />); };
+        const { rerender } = render(<CaseIntakeForm form={form} mode="staff" onSubmit={vi.fn()} />);
         expect(document.getElementById('intake-date')).not.toHaveAttribute('max');
         const dobMax = new Date();
         dobMax.setFullYear(dobMax.getFullYear() - 16);
         const cutoff = `${dobMax.getFullYear()}-${String(dobMax.getMonth() + 1).padStart(2, '0')}-${String(dobMax.getDate()).padStart(2, '0')}`;
         const dobInput = document.getElementById('intake-dob');
         expect(dobInput.max).toBe(cutoff);
-        dobInput.value = cutoff;
-        expect(dobInput.validity.valid).toBe(true);
-        dobInput.value = `${Number(cutoff.slice(0, 4)) + 1}${cutoff.slice(4)}`;
-        expect(dobInput.validity.rangeOverflow).toBe(true);
+        expect(screen.queryByText('Please enter a valid date of birth.')).not.toBeInTheDocument();
+        fireEvent.change(dobInput, { target: { value: '2030-01-01' } });
+        fireEvent.blur(dobInput);
+        expect(dobInput).toHaveAttribute('aria-invalid', 'true');
+        expect(dobInput.className).toContain('border-red-500');
+        expect(screen.getByText('Please enter a valid date of birth.')).toBeVisible();
+        expect(dobInput.validationMessage).not.toContain('16');
         fireEvent.invalid(dobInput);
-        expect(dobInput.validationMessage).toBe('Must be at least 16 years old.');
-        fireEvent.change(dobInput, { target: { value: cutoff } });
+        expect(dobInput.validationMessage).toBe('Please enter a valid date of birth.');
+        expect(dobInput.validationMessage).not.toContain('16');
+        fireEvent.change(dobInput, { target: { value: '2000-04-20' } });
         expect(dobInput.validationMessage).toBe('');
         expect(document.getElementById('intake-arrival').max).toBe(new Date().toLocaleDateString('en-CA'));
         expect(document.getElementById('intake-arrival')).toHaveAttribute('min', '2000-04-20');

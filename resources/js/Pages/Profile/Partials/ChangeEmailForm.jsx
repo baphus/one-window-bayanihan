@@ -163,7 +163,7 @@ export default function ChangeEmailForm({
                 className="border-t-2 border-t-slate-200 pt-6"
             >
                 <div>
-                    <InputLabel htmlFor="current_password" value="Current Password — Required" />
+                    <InputLabel htmlFor="current_password" value={<>Current Password <span aria-hidden="true" className="text-red-600">*</span><span className="sr-only"> Required</span></>} />
                     <TextInput
                         id="current_password"
                         type="password"

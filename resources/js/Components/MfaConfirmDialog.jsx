@@ -235,7 +235,7 @@ export default function MfaConfirmDialog({
 
                     {passwordRequired && !proofOnly && (
                         <div>
-                            <InputLabel htmlFor="mfa-confirm-password" value={`${passwordLabel} — Required`} />
+                            <InputLabel htmlFor="mfa-confirm-password" value={<>{passwordLabel} <span aria-hidden="true" className="text-red-600">*</span><span className="sr-only"> Required</span></>} />
                             <TextInput
                                 id="mfa-confirm-password"
                                 type="password"

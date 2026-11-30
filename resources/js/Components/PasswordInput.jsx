@@ -24,7 +24,7 @@ export default function PasswordInput({
     <div className={className}>
       {label && (
         <label htmlFor={id} className="mb-2 block text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-          {label}{required && <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span>}
+          {label}{required && <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></>}
         </label>
       )}
 

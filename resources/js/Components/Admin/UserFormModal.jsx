@@ -368,7 +368,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                       <InputError message={emailForm.errors.new_email} className="mt-1" />
                     </div>
                     <div>
-                      <label htmlFor="ofw-email-admin-password" className="block text-sm font-medium text-slate-700">Your admin password <span className="ml-1 text-xs font-normal text-slate-500">Required</span></label>
+                      <label htmlFor="ofw-email-admin-password" className="block text-sm font-medium text-slate-700">Your admin password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></label>
                       <input
                         id="ofw-email-admin-password"
                         type="password"
@@ -481,7 +481,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                 <div>
                   <PasswordInput
                     id="user-create-password"
-                    label={<>{isOfw ? 'Temporary Password' : 'Password'} <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                    label={<>{isOfw ? 'Temporary Password' : 'Password'} <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
                     value={data.password}
                     onChange={(value) => setData('password', value)}
                     error={errors.password}
@@ -497,7 +497,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                 </div>
                 <PasswordInput
                   id="user-create-password-confirm"
-                  label={<>Confirm Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                  label={<>Confirm Password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
                   value={data.password_confirmation}
                   onChange={(value) => setData('password_confirmation', value)}
                   error={errors.password_confirmation}
@@ -758,7 +758,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
 
               <PasswordInput
                 id="ofw-password"
-                label={<>New temporary password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                label={<>New temporary password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
                 value={passwordForm.data.password}
                 onChange={(value) => { passwordForm.setData('password', value); passwordForm.clearErrors('password'); }}
                 error={passwordForm.errors.password}
@@ -771,7 +771,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
 
               <PasswordInput
                 id="ofw-password-confirmation"
-                label={<>Confirm temporary password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                label={<>Confirm temporary password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
                 value={passwordForm.data.password_confirmation}
                 onChange={(value) => { passwordForm.setData('password_confirmation', value); passwordForm.clearErrors('password_confirmation'); }}
                 error={passwordForm.errors.password_confirmation}
@@ -779,7 +779,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                 required
               />
               <div>
-                <label htmlFor="ofw-admin-password" className="block text-sm font-medium text-slate-700">Your current admin password <span className="ml-1 text-xs font-normal text-slate-500">Required</span></label>
+                <label htmlFor="ofw-admin-password" className="block text-sm font-medium text-slate-700">Your current admin password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></label>
                 <input
                   id="ofw-admin-password"
                   type="password"

@@ -420,7 +420,7 @@ export default function MfaSetup({ mfaEnabled, mfaRequired = true }) {
                     </div>
 
                     <div className="px-6 pb-4">
-                        <InputLabel htmlFor="confirm-mfa-password" value="Your Password — Required" />
+                        <InputLabel htmlFor="confirm-mfa-password" value={<>Your Password <span aria-hidden="true" className="text-red-600">*</span><span className="sr-only"> Required</span></>} />
                         <TextInput
                             id="confirm-mfa-password"
                             type="password"

@@ -128,7 +128,7 @@ export default function RegisterViaInvite({ invite }) {
                                 {/* Password */}
                                 <PasswordInput
                                     id="invite-password"
-                                    label={<>Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                                    label={<>Password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
                                     value={data.password}
                                     onChange={(value) => setData('password', value)}
                                     error={errors.password}
@@ -141,7 +141,7 @@ export default function RegisterViaInvite({ invite }) {
 
                                 <PasswordInput
                                     id="invite-password-confirm"
-                                    label={<>Confirm Password <span className="ml-1 text-xs font-medium normal-case tracking-normal text-slate-500">Required</span></>}
+                                    label={<>Confirm Password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
                                     value={data.password_confirmation}
                                     onChange={(value) => setData('password_confirmation', value)}
                                     error={errors.password_confirmation}

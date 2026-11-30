@@ -73,7 +73,7 @@ export default function DeleteUserForm({ className = '', onDirtyChange, onBypass
                     <div className="mt-6">
                         <InputLabel
                             htmlFor="password"
-                            value="Password — Required"
+                            value="Password"
                             className="sr-only"
                         />
 
