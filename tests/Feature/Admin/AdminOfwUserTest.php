@@ -20,7 +20,7 @@ class AdminOfwUserTest extends TestCase
         return [
             'first_name' => 'Maria', 'last_name' => 'Santos',
             'date_of_birth' => '1990-01-01', 'sex' => 'FEMALE',
-            'email' => 'maria@example.com', 'password' => 'Str0ng!Temporary',
+            'email' => 'maria@example.com', 'password' => 'Str0ng!Temporary', 'password_confirmation' => 'Str0ng!Temporary',
             'role' => UserRole::OFW->value, 'contact_number' => '09171234567',
         ];
     }

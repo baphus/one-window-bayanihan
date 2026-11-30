@@ -124,6 +124,7 @@ class AdminUserCredentialGuardTest extends TestCase
         $response = $this->actingAsWithMfa($this->admin)
             ->patch(route('admin.users.update', $target->id), $this->payload($target, [
                 'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'N3w-P@ss!word',
             ]));
 
         $response->assertSessionHasErrors(['current_password']);
@@ -139,6 +140,7 @@ class AdminUserCredentialGuardTest extends TestCase
         $response = $this->actingAsWithMfa($this->admin)
             ->patch(route('admin.users.update', $target->id), $this->payload($target, [
                 'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'N3w-P@ss!word',
                 'current_password' => 'not-the-admin-password',
             ]));
 
@@ -154,12 +156,30 @@ class AdminUserCredentialGuardTest extends TestCase
         $response = $this->actingAsWithMfa($this->admin)
             ->patch(route('admin.users.update', $target->id), $this->payload($target, [
                 'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'N3w-P@ss!word',
                 'current_password' => 'P@ssw0rd!',
             ]));
 
         $response->assertRedirect(route('admin.users.index'));
         $response->assertSessionHasNoErrors();
         $this->assertTrue(Hash::check('N3w-P@ss!word', $target->fresh()->password));
+    }
+
+    #[Test]
+    public function password_change_rejects_a_mismatched_confirmation(): void
+    {
+        $target = User::factory()->create(['role' => UserRole::CASE_MANAGER->value]);
+        $originalHash = $target->password;
+
+        $response = $this->actingAsWithMfa($this->admin)
+            ->patch(route('admin.users.update', $target->id), $this->payload($target, [
+                'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'Different-P@ss1',
+                'current_password' => 'P@ssw0rd!',
+            ]));
+
+        $response->assertSessionHasErrors('password');
+        $this->assertSame($originalHash, $target->fresh()->password);
     }
 
     #[Test]
@@ -170,6 +190,7 @@ class AdminUserCredentialGuardTest extends TestCase
         $response = $this->actingAsWithMfa($this->admin)
             ->patch(route('admin.users.update', $otherAdmin->id), $this->payload($otherAdmin, [
                 'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'N3w-P@ss!word',
                 'current_password' => 'guessing-wrongly',
             ]));
 
@@ -190,6 +211,7 @@ class AdminUserCredentialGuardTest extends TestCase
             $this->actingAsWithMfa($this->admin)
                 ->patch(route('admin.users.update', $target->id), $this->payload($target, [
                     'password' => 'N3w-P@ss!word',
+                    'password_confirmation' => 'N3w-P@ss!word',
                     'current_password' => 'wrong-guess-'.$i,
                 ]))
                 ->assertSessionHasErrors(['current_password']);
@@ -198,6 +220,7 @@ class AdminUserCredentialGuardTest extends TestCase
         $this->actingAsWithMfa($this->admin)
             ->patch(route('admin.users.update', $target->id), $this->payload($target, [
                 'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'N3w-P@ss!word',
                 'current_password' => 'wrong-guess-6',
             ]))
             ->assertStatus(429);
@@ -236,6 +259,7 @@ class AdminUserCredentialGuardTest extends TestCase
         $this->actingAsWithMfa($caseManager)
             ->patch(route('admin.users.update', $target->id), $this->payload($target, [
                 'password' => 'N3w-P@ss!word',
+                'password_confirmation' => 'N3w-P@ss!word',
                 'current_password' => 'P@ssw0rd!',
             ]))
             ->assertForbidden();

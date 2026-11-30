@@ -113,7 +113,20 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         Password::defaults(function () {
-            return Password::min(8)->mixedCase()->numbers()->symbols();
+            $policy = config('auth.password_policy');
+            $rule = Password::min($policy['min_length'])->max($policy['max_length']);
+
+            if ($policy['require_mixed_case']) {
+                $rule->mixedCase();
+            }
+            if ($policy['require_numbers']) {
+                $rule->numbers();
+            }
+            if ($policy['require_symbols']) {
+                $rule->symbols();
+            }
+
+            return $rule;
         });
 
         // Audited models are declared in config/audit.php (single source of

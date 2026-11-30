@@ -31,6 +31,10 @@ Layer 6: Data Protection (PII encryption, audit logging, RLS — forced on 7 tab
 2. **CAPTCHA** — bot-protection token validated on login POST (`VerifyTurnstile` middleware, `TURNSTILE_*` keys)
 3. **TOTP MFA challenge (only if MFA enabled for the user)** — `MfaChallengeController@totp` (`POST /login/mfa/totp`) validates the authenticator code, or `MfaChallengeController@recovery` (`POST /login/mfa/recovery`) accepts a one-time recovery code. There is no `LoginOtpController`; login has no emailed-OTP step. Email OTP (6-digit, `OtpService`) is used for citizen registration review, profile email-change, and tracking/document-request access — never for login.
 
+### Password Policy
+
+New passwords must be 8 to 64 characters with a lowercase letter, an uppercase letter, a number and a symbol. The values live in `config/auth.php` (`password_policy`). `Password::defaults()` (`AppServiceProvider`) and the shared `passwordRules` Inertia prop both read them, so server validation and the client checklist match. Every flow that sets a password uses `Password::defaults()` plus `confirmed`: OFW registration, staff invite acceptance, admin user creation, the admin edit path, password reset, and self-service change. Forms show the requirement checklist and a match indicator through `PasswordStrengthMeter`, either via `PasswordInput` (with `showStrengthMeter`) or directly on the admin user modal and invite registration page. The 64-character cap keeps below bcrypt's 72-byte limit. There is no breach-list check and no password history.
+
 ### Rate Limiting on Auth
 
 | Endpoint | Limiter | Limit | Scope |

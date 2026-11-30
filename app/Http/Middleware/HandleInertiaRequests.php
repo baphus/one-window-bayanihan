@@ -195,14 +195,7 @@ class HandleInertiaRequests extends Middleware
             'addresses' => [
                 'served_regions' => config('addresses.served_regions', []),
             ],
-            'passwordRules' => function () {
-                return [
-                    'min_length' => 8,
-                    'require_mixed_case' => true,
-                    'require_numbers' => true,
-                    'require_symbols' => true,
-                ];
-            },
+            'passwordRules' => fn () => config('auth.password_policy'),
         ];
     }
 

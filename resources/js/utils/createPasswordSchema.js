@@ -20,6 +20,15 @@ export function getPasswordRuleChecks(rules) {
       met: (value) => value.length >= min,
     });
   }
+  if (rules?.max_length) {
+    const max = rules.max_length;
+    checks.push({
+      key: 'max_length',
+      message: `At most ${max} characters.`,
+      apply: (field) => field.max(max, `At most ${max} characters.`),
+      met: (value) => value.length <= max,
+    });
+  }
   if (rules?.require_mixed_case) {
     checks.push({
       key: 'lowercase',
