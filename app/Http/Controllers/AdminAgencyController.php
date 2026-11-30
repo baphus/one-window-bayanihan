@@ -14,6 +14,7 @@ use App\Services\AuditLogger;
 use App\Services\CloudinaryAvatarService;
 use App\Services\OnboardingService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class AdminAgencyController extends Controller
@@ -75,15 +76,15 @@ class AdminAgencyController extends Controller
 
         $this->parseAndSetMapLink($validated);
 
-        $agency = Agency::create($validated);
+        $logoUrl = $logoFile
+            ? app(CloudinaryAvatarService::class)->uploadImage($logoFile, 'agency-logos', 'agency-'.Str::uuid())
+            : null;
 
-        if ($logoFile) {
-            $agency->logo_url = app(CloudinaryAvatarService::class)->uploadImage(
-                $logoFile,
-                'agency-logos',
-                'agency-'.$agency->id,
-            );
-            $agency->save();
+        try {
+            $agency = Agency::create([...$validated, 'logo_url' => $logoUrl]);
+        } catch (\Throwable $exception) {
+            app(CloudinaryAvatarService::class)->deleteByUrl($logoUrl);
+            throw $exception;
         }
 
         app(OnboardingService::class)
@@ -112,22 +113,22 @@ class AdminAgencyController extends Controller
         }
 
         $logoFile = $request->file('logo_url');
+        $oldLogoUrl = $agency->getRawOriginal('logo_url');
+        $newLogoUrl = null;
+        $removeLogo = $request->has('logo_url') && $request->input('logo_url') === null;
 
-        // Handle logo upload
-        if ($request->hasFile('logo_url')) {
-            $validated['logo_url'] = app(CloudinaryAvatarService::class)->uploadImage(
+        if ($logoFile) {
+            $newLogoUrl = app(CloudinaryAvatarService::class)->uploadImage(
                 $logoFile,
                 'agency-logos',
-                'agency-'.$agency->id,
+                'agency-'.$agency->id.'-'.Str::uuid(),
             );
-        } elseif ($request->has('logo_url') && $request->input('logo_url') === null) {
-            // Explicitly set to null — clear existing logo
-            app(CloudinaryAvatarService::class)->deleteByUrl($agency->getRawOriginal('logo_url'));
+            $validated['logo_url'] = $newLogoUrl;
+        } elseif ($removeLogo) {
             $validated['logo_url'] = null;
         } else {
             unset($validated['logo_url']);
         }
-        // If logo_url not in request, keep existing value (not in validated)
 
         if (isset($validated['short']) && $validated['short'] !== $agency->short) {
             $validated['slug'] = $agencyService->uniqueSlug($validated['short'], $agency->id);
@@ -135,7 +136,16 @@ class AdminAgencyController extends Controller
 
         $this->parseAndSetMapLink($validated);
 
-        $agency->update($validated);
+        try {
+            $agency->update($validated);
+        } catch (\Throwable $exception) {
+            app(CloudinaryAvatarService::class)->deleteByUrl($newLogoUrl);
+            throw $exception;
+        }
+
+        if ($newLogoUrl !== null || $removeLogo) {
+            app(CloudinaryAvatarService::class)->deleteByUrl($oldLogoUrl);
+        }
 
         return redirect()->route('admin.agencies.index')
             ->with('success', 'Agency updated successfully.');

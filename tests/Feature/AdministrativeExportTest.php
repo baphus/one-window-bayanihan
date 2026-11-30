@@ -246,7 +246,7 @@ class AdministrativeExportTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->getJson(route('admin.exports.administrative', $this->params()));
         $response->assertStatus(500);
         $this->assertStringNotContainsString('PRIVATE-SENTINEL', $response->getContent());
-        $events = AuditLog::query()->where('action', 'EXPORT')->get()->pluck('new_value');
+        $events = AuditLog::query()->where('action', 'EXPORT')->orderBy('chain_seq')->get()->pluck('new_value');
         $this->assertSame(['REQUESTED', 'FAILED'], $events->pluck('outcome')->all());
         $this->assertCount(1, $events->pluck('correlation_id')->unique());
         $this->assertNotEmpty($events->first()['correlation_id']);

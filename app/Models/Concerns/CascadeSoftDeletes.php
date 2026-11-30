@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  */
 trait CascadeSoftDeletes
 {
+    private const CASCADE_CHUNK_SIZE = 250;
+
     /**
      * Half-width, in seconds, of the window around the parent's own deleted_at
      * stamp inside which a child's deleted_at counts as "written by this
@@ -40,9 +42,10 @@ trait CascadeSoftDeletes
             if ($model->isForceDeleting()) {
                 // Force-delete cascades are handled by the purge command
                 foreach ($model->getCascadeSoftDeleteRelations() as $relation) {
-                    $model->{$relation}()->withTrashed()->get()->each(function ($child) {
-                        $child->forceDelete();
-                    });
+                    $model->{$relation}()->withTrashed()->chunkById(
+                        self::CASCADE_CHUNK_SIZE,
+                        fn ($children) => $children->each->forceDelete(),
+                    );
                 }
 
                 return;
@@ -52,10 +55,10 @@ trait CascadeSoftDeletes
             // was already trashed keeps its own deleted_at/deleted_by, which is
             // what lets the restoring hook tell the two apart later.
             foreach ($model->getCascadeSoftDeleteRelations() as $relation) {
-                $model->{$relation}()
-                    ->get()
-                    ->reject(fn ($child) => $child->trashed())
-                    ->each(fn ($child) => $child->delete());
+                $model->{$relation}()->chunkById(
+                    self::CASCADE_CHUNK_SIZE,
+                    fn ($children) => $children->each->delete(),
+                );
             }
         });
 
@@ -75,8 +78,10 @@ trait CascadeSoftDeletes
                 $query = $model->{$relation}()->onlyTrashed();
 
                 $query->whereBetween($query->getModel()->getDeletedAtColumn(), $window)
-                    ->get()
-                    ->each(fn ($child) => $child->restore());
+                    ->chunkById(
+                        self::CASCADE_CHUNK_SIZE,
+                        fn ($children) => $children->each->restore(),
+                    );
             }
         });
     }

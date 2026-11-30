@@ -29,7 +29,7 @@ class GenerateSystemReportTest extends TestCase
 
         $reports = $this->createMock(ReportsExportService::class);
         Storage::shouldReceive('disk')->with('object-storage')->andReturnSelf();
-        Storage::shouldReceive('put')->once()->andReturn(false);
+        Storage::shouldReceive('put')->once()->withArgs(fn (string $path, mixed $contents): bool => $path === $document->storagePath() && is_resource($contents))->andReturn(false);
 
         $job = new class((string) $document->id, $tempPath) extends GenerateSystemReport
         {
