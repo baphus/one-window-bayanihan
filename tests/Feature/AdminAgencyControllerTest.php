@@ -19,7 +19,16 @@ class AdminAgencyControllerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+    }
 
+    private function agencyAddress(): array
+    {
+        return [
+            'region' => 'Region VII (Central Visayas)',
+            'province' => 'Cebu',
+            'city_municipality' => 'City of Cebu',
+            'barangay' => 'Lahug',
+        ];
     }
 
     public function test_admin_agency_referral_summary_uses_case_snapshot_fields_only(): void
@@ -81,6 +90,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'logo_url' => $file,
         ]);
 
@@ -100,6 +110,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'logo_url' => $file,
         ]);
 
@@ -114,6 +125,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'logo_url' => $file,
         ]);
 
@@ -127,6 +139,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'latitude' => 10.3157,
             'longitude' => 123.8854,
         ]);
@@ -140,6 +153,72 @@ class AdminAgencyControllerTest extends TestCase
         ]);
     }
 
+    public function test_structured_address_is_stored_separately_from_contact_info(): void
+    {
+        $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value, 'mfa_secret' => 'JBSWY3DPEHPK3PXP']);
+
+        $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
+            'name' => 'Addressed Agency',
+            'short' => 'Addressed',
+            ...$this->agencyAddress(),
+            'street_address' => '123 Main Street',
+            'contact_tel' => '+63 912 345 6789',
+            'contact_email' => 'maria@example.com',
+        ]);
+
+        $response->assertRedirect(route('admin.agencies.index'));
+        $this->assertDatabaseHas('agencies', [
+            'name' => 'Addressed Agency',
+            'street_address' => '123 Main Street',
+            'region' => 'Region VII (Central Visayas)',
+            'province' => 'Cebu',
+            'city_municipality' => 'City of Cebu',
+            'barangay' => 'Lahug',
+            'contact_info' => "Tel: +63 912 345 6789\nEmail: maria@example.com",
+        ]);
+    }
+
+    public function test_structured_address_must_be_a_valid_hierarchy(): void
+    {
+        $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value, 'mfa_secret' => 'JBSWY3DPEHPK3PXP']);
+
+        $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
+            'name' => 'Invalid Address',
+            'short' => 'Invalid',
+            'region' => 'Region VII (Central Visayas)',
+            'province' => 'Manila',
+            'city_municipality' => 'Atlantis',
+            'barangay' => 'Nowhere',
+        ])->assertInvalid(['province', 'city_municipality', 'barangay']);
+    }
+
+    public function test_legacy_address_is_removed_when_structured_address_replaces_it(): void
+    {
+        $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value, 'mfa_secret' => 'JBSWY3DPEHPK3PXP']);
+        $agency = Agency::factory()->create(['contact_info' => "Address: Old Office\nTel: 555-0100"]);
+
+        $this->actingAsWithMfa($admin)->patch(route('admin.agencies.update', $agency->id), [
+            'name' => $agency->name,
+            'short' => $agency->short,
+            ...$this->agencyAddress(),
+            'contact_tel' => '555-0100',
+        ])->assertRedirect(route('admin.agencies.index'));
+
+        $agency->refresh();
+        $this->assertSame('Tel: 555-0100', $agency->contact_info);
+        $this->assertSame('Lahug', $agency->barangay);
+    }
+
+    public function test_new_agency_requires_structured_address(): void
+    {
+        $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value, 'mfa_secret' => 'JBSWY3DPEHPK3PXP']);
+
+        $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
+            'name' => 'Missing Address',
+            'short' => 'Missing',
+        ])->assertInvalid(['region', 'city_municipality', 'barangay']);
+    }
+
     public function test_structured_contact_fields_are_combined_into_contact_info(): void
     {
         $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value, 'mfa_secret' => 'JBSWY3DPEHPK3PXP']);
@@ -147,7 +226,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
-            'contact_address' => '123 Main Street',
+            ...$this->agencyAddress(),
             'contact_tel' => '+63 912 345 6789',
             'contact_email' => 'maria@example.com',
         ]);
@@ -156,36 +235,9 @@ class AdminAgencyControllerTest extends TestCase
 
         $agency = Agency::where('name', 'Test Agency')->firstOrFail();
         $this->assertSame(
-            "Address: 123 Main Street\nTel: +63 912 345 6789\nEmail: maria@example.com",
+            "Tel: +63 912 345 6789\nEmail: maria@example.com",
             $agency->contact_info,
         );
-    }
-
-    public function test_structured_contact_fields_allow_exact_column_limit(): void
-    {
-        $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value, 'mfa_secret' => 'JBSWY3DPEHPK3PXP']);
-
-        $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
-            'name' => 'Test Agency',
-            'short' => 'Test',
-            'contact_address' => str_repeat('A', 246),
-        ]);
-
-        $response->assertRedirect(route('admin.agencies.index'));
-        $this->assertSame(255, mb_strlen(Agency::where('name', 'Test Agency')->firstOrFail()->contact_info));
-    }
-
-    public function test_structured_contact_fields_reject_combined_values_over_column_limit(): void
-    {
-        $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value, 'mfa_secret' => 'JBSWY3DPEHPK3PXP']);
-
-        $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
-            'name' => 'Test Agency',
-            'short' => 'Test',
-            'contact_address' => str_repeat('A', 247),
-        ]);
-
-        $response->assertInvalid(['contact_info']);
     }
 
     public function test_duplicate_short_names_receive_unique_slugs(): void
@@ -196,6 +248,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Another Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
         ]);
 
         $response->assertRedirect(route('admin.agencies.index'));
@@ -212,6 +265,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'latitude' => 10.3157,
             'longitude' => 123.8854,
         ]);
@@ -231,6 +285,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'map_link' => 'https://www.google.com/maps/place/OWWA/@10.3157,123.8854,15z',
         ]);
 
@@ -260,6 +315,7 @@ class AdminAgencyControllerTest extends TestCase
             $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
                 'name' => 'Regional Maps '.$index,
                 'short' => 'Regional '.$index,
+                ...$this->agencyAddress(),
                 'map_link' => $mapLink,
             ])->assertRedirect(route('admin.agencies.index'));
         }
@@ -272,18 +328,21 @@ class AdminAgencyControllerTest extends TestCase
         $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Short Maps',
             'short' => 'Short Maps',
+            ...$this->agencyAddress(),
             'map_link' => 'https://goo.gl/maps/abc123',
         ])->assertRedirect(route('admin.agencies.index'));
 
         $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'App Short Maps',
             'short' => 'App Short Maps',
+            ...$this->agencyAddress(),
             'map_link' => 'https://maps.app.goo.gl/abc123',
         ])->assertRedirect(route('admin.agencies.index'));
 
         $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'App Short Maps Nested',
             'short' => 'App Short Maps Nested',
+            ...$this->agencyAddress(),
             'map_link' => 'https://maps.app.goo.gl/place/abc123',
         ])->assertRedirect(route('admin.agencies.index'));
     }
@@ -300,6 +359,7 @@ class AdminAgencyControllerTest extends TestCase
             $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
                 'name' => 'Test Agency',
                 'short' => 'Test',
+                ...$this->agencyAddress(),
                 'map_link' => $mapLink,
             ]);
 
@@ -314,6 +374,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'map_link' => 'https://www.google.com/maps?q=10.3157,123.8854',
         ]);
 
@@ -333,6 +394,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'latitude' => 10.1000,
             'longitude' => 123.1000,
             'map_link' => 'https://www.google.com/maps?q=10.3157,123.8854',
@@ -354,6 +416,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
             'map_link' => 'https://maps.app.goo.gl/abc123',
         ]);
 
@@ -373,6 +436,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->post(route('admin.agencies.store'), [
             'name' => 'Test Agency',
             'short' => 'Test',
+            ...$this->agencyAddress(),
         ]);
 
         $response->assertRedirect(route('admin.agencies.index'));
@@ -392,6 +456,7 @@ class AdminAgencyControllerTest extends TestCase
         $response = $this->actingAsWithMfa($admin)->patch(route('admin.agencies.update', $agency->id), [
             'name' => 'Updated Agency',
             'short' => 'Updated',
+            ...$this->agencyAddress(),
         ]);
 
         $response->assertRedirect(route('admin.agencies.index'));

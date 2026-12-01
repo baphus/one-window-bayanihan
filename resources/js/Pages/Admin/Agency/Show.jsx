@@ -12,6 +12,7 @@ import LogoUpload from '@/Components/LogoUpload';
 import AgencyMapView from '@/Components/AgencyMapView';
 import TableLoadingOverlay from '@/Components/ui/TableLoadingOverlay';
 import useTableVisitLoading from '@/Hooks/useTableVisitLoading';
+import AddressDropdowns from '@/Components/AddressDropdowns';
 
 const TABS = ['Referrals', 'Services', 'Focal Persons'];
 
@@ -44,6 +45,11 @@ export default function AdminAgencyShow({ agency, referrals }) {
       short: agency.short,
       description: agency.description || '',
       contact_info: agency.contact_info || '',
+      street_address: agency.street_address || '',
+      region: agency.region || '',
+      province: agency.province || '',
+      city_municipality: agency.city_municipality || '',
+      barangay: agency.barangay || '',
       logo_url: agency.logo_url || '',
       location_query: agency.location_query || '',
       latitude: agency.latitude ?? null,
@@ -118,6 +124,12 @@ export default function AdminAgencyShow({ agency, referrals }) {
   }
 
   // ── Helpers ──
+
+  function formatAddress(record) {
+    return [record.street_address, record.barangay, record.city_municipality, record.province, record.region]
+      .filter(Boolean)
+      .join(', ') || '\u2014';
+  }
 
   function formatDate(dateStr) {
     if (!dateStr) return '\u2014';
@@ -219,6 +231,27 @@ export default function AdminAgencyShow({ agency, referrals }) {
               </>
             ) : (
               <p className="text-sm text-slate-900 whitespace-pre-wrap">{agency.contact_info || '\u2014'}</p>
+            )}
+          </div>
+
+          {/* Address */}
+          <div className="border-b border-slate-100 pb-4 md:col-span-2 lg:col-span-3">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2">Office Address</p>
+            {isEditing ? (
+              <AddressDropdowns
+                values={{ ...editData, street: editData.street_address }}
+                errors={editErrors}
+                emitNames
+                onChange={(field, value) => {
+                  if (typeof field === 'object') {
+                    setEditData((current) => ({ ...current, ...field }));
+                  } else {
+                    setField(field === 'street' ? 'street_address' : field, value);
+                  }
+                }}
+              />
+            ) : (
+              <p className="text-sm text-slate-900">{formatAddress(agency)}</p>
             )}
           </div>
 

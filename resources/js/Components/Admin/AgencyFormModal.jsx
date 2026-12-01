@@ -10,6 +10,7 @@ import useSessionDraft from '@/Hooks/useSessionDraft';
 import DraftControls from '@/Components/DraftControls';
 import { usePage } from '@inertiajs/react';
 import { useMemo } from 'react';
+import AddressDropdowns from '@/Components/AddressDropdowns';
 
 function parseContactInfo(contactInfo) {
   const fields = {
@@ -72,6 +73,11 @@ export default function AgencyFormModal({ agency, onClose, onBypass }) {
     description: agency?.description ?? '',
     contact_info: agency?.contact_info ?? '',
     ...contactFields,
+    street_address: agency?.street_address ?? '',
+    region: agency?.region ?? '',
+    province: agency?.province ?? '',
+    city_municipality: agency?.city_municipality ?? '',
+    barangay: agency?.barangay ?? '',
     logo_url: agency?.logo_url ?? '',
     location_query: agency?.location_query ?? '',
     latitude: agency?.latitude ?? null,
@@ -81,14 +87,13 @@ export default function AgencyFormModal({ agency, onClose, onBypass }) {
   }), [agency]);
   const { data, setData, post, patch, transform, processing, errors, setError, clearErrors } = useForm(defaults);
   const { auth } = usePage().props;
-  const draft = useSessionDraft({ userId: auth?.user?.id, formKey: 'admin.agency', recordId: agency?.id ?? 'create', data, setData, defaults, fields: ['name', 'short', 'description', 'contact_info', 'contact_address', 'contact_tel', 'contact_email', 'location_query', 'latitude', 'longitude', 'map_link'], shapes: { latitude: null, longitude: null } });
+  const draft = useSessionDraft({ userId: auth?.user?.id, formKey: 'admin.agency', recordId: agency?.id ?? 'create', data, setData, defaults, fields: ['name', 'short', 'description', 'contact_info', 'contact_tel', 'contact_email', 'street_address', 'region', 'province', 'city_municipality', 'barangay', 'location_query', 'latitude', 'longitude', 'map_link'], shapes: { latitude: null, longitude: null } });
 
   const [mapPreview, setMapPreview] = useState(null);
 
   const { validate } = useClientValidation(agencyFormSchema, data, setError);
   const originalContactInfo = agency?.contact_info ?? '';
-  const isContactUnchanged = data.contact_address === contactFields.contact_address
-    && data.contact_tel === contactFields.contact_tel
+  const isContactUnchanged = data.contact_tel === contactFields.contact_tel
     && data.contact_email === contactFields.contact_email;
 
   function handleMapLinkChange(value) {
@@ -109,6 +114,12 @@ export default function AgencyFormModal({ agency, onClose, onBypass }) {
     e.preventDefault();
     onBypass?.();
     clearErrors();
+    if (!isEdit && (!data.region || !data.city_municipality || !data.barangay)) {
+      if (!data.region) setError('region', 'Region is required.');
+      if (!data.city_municipality) setError('city_municipality', 'City/Municipality is required.');
+      if (!data.barangay) setError('barangay', 'Barangay is required.');
+      return;
+    }
     if (!validate()) {
       if (!agencyFormSchema.shape.contact_email.safeParse(data.contact_email).success) {
         document.getElementById('agency-contact-email')?.focus();
@@ -117,7 +128,7 @@ export default function AgencyFormModal({ agency, onClose, onBypass }) {
     }
     transform((formData) => {
       const payload = { ...formData };
-      if (isEdit && isContactUnchanged) {
+      if (isEdit && isContactUnchanged && !data.region) {
         delete payload.contact_address;
         delete payload.contact_tel;
         delete payload.contact_email;
@@ -164,11 +175,26 @@ export default function AgencyFormModal({ agency, onClose, onBypass }) {
           </div>
           <div className="space-y-3">
             <p className="text-sm font-semibold text-slate-700">Contact Information</p>
-            <div>
-              <label className="block text-sm font-medium text-slate-700">Address</label>
-              <textarea rows={2} value={data.contact_address} onChange={(e) => setData('contact_address', e.target.value)} className="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm" />
-              <InputError message={errors.contact_address} className="mt-1" />
-            </div>
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-semibold text-slate-700">Office Address</legend>
+              {isEdit && !data.region && contactFields.contact_address && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  Legacy address: {contactFields.contact_address}. Select a structured address to replace it.
+                </p>
+              )}
+              <AddressDropdowns
+                values={{ ...data, street: data.street_address }}
+                errors={errors}
+                emitNames
+                onChange={(field, value) => {
+                  if (typeof field === 'object') {
+                    setData((current) => ({ ...current, ...field }));
+                  } else {
+                    setData(field === 'street' ? 'street_address' : field, value);
+                  }
+                }}
+              />
+            </fieldset>
             <div>
               <label className="block text-sm font-medium text-slate-700">Tel</label>
               <input type="text" value={data.contact_tel} onChange={(e) => setData('contact_tel', e.target.value)} className="mt-1 block w-full rounded-md border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm" />

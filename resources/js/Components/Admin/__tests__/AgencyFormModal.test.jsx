@@ -36,15 +36,26 @@ describe('AgencyFormModal contact parser', () => {
     expect(transform({ name: 'Office', contact_info, contact_address: contact_info, contact_tel: '', contact_email: '' }))
       .toEqual({ name: 'Office', contact_info });
   });
-  it('loads Tel and retains multiline structured values', () => {
+  it('loads Tel and Email from legacy contact information', () => {
     render(<AgencyFormModal agency={{
       contact_info: 'Address: 123 Main Street\nSecond floor\nTel: 555-0100\nEmail: office@example.test',
     }} onClose={vi.fn()} />);
 
-    const fields = screen.getAllByRole('textbox');
-    expect(fields[3]).toHaveValue('123 Main Street\nSecond floor');
-    expect(fields[4]).toHaveValue('555-0100');
-    expect(fields[5]).toHaveValue('office@example.test');
+    expect(screen.getByDisplayValue('555-0100')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('office@example.test')).toBeInTheDocument();
+    expect(screen.getByText(/Legacy address: 123 Main Street/)).toBeInTheDocument();
+  });
+
+  it('rebuilds contact info when a structured address replaces a legacy address', () => {
+    const contact_info = 'Address: Old Office\nTel: 555-0100';
+    const { container } = render(<AgencyFormModal agency={{
+      id: 'agency-id', contact_info, region: 'Region VII (Central Visayas)',
+    }} onClose={vi.fn()} />);
+    fireEvent.submit(container.querySelector('form'));
+    const transform = mocks.transform.mock.calls.at(-1)[0];
+
+    expect(transform({ contact_info, contact_tel: '555-0100', contact_email: '', region: 'Region VII (Central Visayas)' }))
+      .toEqual({ contact_info, contact_tel: '555-0100', contact_email: '', region: 'Region VII (Central Visayas)' });
   });
 
   it.each([
@@ -53,8 +64,8 @@ describe('AgencyFormModal contact parser', () => {
     'Address: First address\nAddress: Second address\nTel: 555-0100',
     'Address: 123 Main Street\nTel: First phone\nTel: Second phone',
   ])('preserves ambiguous legacy contact text unchanged', (contact_info) => {
-    render(<AgencyFormModal agency={{ contact_info }} onClose={vi.fn()} />);
+    const { container } = render(<AgencyFormModal agency={{ contact_info }} onClose={vi.fn()} />);
 
-    expect(screen.getAllByRole('textbox')[3]).toHaveValue(contact_info);
+    expect(container.textContent).toContain(contact_info);
   });
 });
