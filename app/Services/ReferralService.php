@@ -775,10 +775,12 @@ class ReferralService
         });
     }
 
-    public function removeService(Referral $referral, string $serviceId, ?string $userId = null, string $reason = 'Service removed'): Referral
+    public function removeService(Referral $referral, string $serviceId, string $userId, string $reason): Referral
     {
         return DB::transaction(function () use ($referral, $serviceId, $userId, $reason) {
             $referral = Referral::whereKey($referral->getKey())->lockForUpdate()->firstOrFail();
+            $actor = User::findOrFail($userId);
+            abort_unless($actor->is_active && ($actor->isAdmin() || $actor->isCaseManager()) && filled($reason), 403);
             if ($referral->status === 'COMPLETED') {
                 throw new \InvalidArgumentException('Cannot modify services on a completed referral.');
             }
@@ -794,7 +796,6 @@ class ReferralService
                 'updated_by' => $userId, 'updated_at' => now(),
             ]);
             $service = Service::findOrFail($serviceId);
-            $userId ??= $referral->caseFile()->value('user_id');
             $milestone = Milestone::create([
                 'title' => "Service removed: {$service->name}", 'description' => $reason,
                 'refr_id' => $referral->id, 'service_id' => $serviceId,

@@ -1261,7 +1261,8 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                                 </div>
                             )}
                             <div className="grid grid-cols-1 gap-y-1 sm:grid-cols-3 [&>div]:border-0">
-                                <InfoCell label="Status" value={<StatusBadge status={referral.status} />} />
+                                <InfoCell label="Service progress" value={timeline?.summary?.label ?? <StatusBadge status={referral.status} />} />
+                                {timeline?.summary?.total > 0 && <InfoCell label="Referral workflow status" value={<StatusBadge status={referral.status} />} />}
                                 <InfoCell label="Receiving agency" value={referral.agency?.name ?? 'N/A'} />
                                 <InfoCell label="Linked case" value={
                                     <Link href={route('cases.show', referral.case_id)} className="text-blue-900 hover:underline">

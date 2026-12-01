@@ -91,7 +91,8 @@ class ReferralServiceStatusTest extends TestCase
         [$referral, $service, $agencyUser] = $this->serviceFixture();
         $referral->services()->attach($service->id, ['status' => 'COMPLETED']);
 
-        app(ReferralService::class)->removeService($referral, $service->id, $agencyUser->id, 'Duplicate assignment');
+        $manager = User::factory()->create(['role' => UserRole::CASE_MANAGER->value, 'is_active' => true]);
+        app(ReferralService::class)->removeService($referral, $service->id, $manager->id, 'Duplicate assignment');
 
         $this->assertDatabaseHas('referral_services', [
             'referral_id' => $referral->id,
