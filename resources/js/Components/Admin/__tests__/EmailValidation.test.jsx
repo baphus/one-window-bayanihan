@@ -45,7 +45,7 @@ describe('email validation', () => {
   });
 
   it('accepts blank optional agency email and blocks malformed email', () => {
-    render(<AgencyFormModal onClose={vi.fn()} />);
+    render(<AgencyFormModal agency={{ id: 'agency-id' }} onClose={vi.fn()} />);
     const email = screen.getByLabelText('Email');
     const form = email.closest('form');
     fireEvent.change(email, { target: { value: 'bad@' } });
@@ -64,7 +64,7 @@ describe('email validation', () => {
     fireEvent.change(fields[0], { target: { value: 'Agency' } });
     fireEvent.change(fields[1], { target: { value: 'AG' } });
     fireEvent.submit(form);
-    expect(mocks.post).toHaveBeenCalledOnce();
+    expect(mocks.patch).toHaveBeenCalledOnce();
   });
 
   it('validates profile email before sending and clears server errors on edit', () => {

@@ -114,16 +114,16 @@ export default function AgencyFormModal({ agency, onClose, onBypass }) {
     e.preventDefault();
     onBypass?.();
     clearErrors();
-    if (!isEdit && (!data.region || !data.city_municipality || !data.barangay)) {
-      if (!data.region) setError('region', 'Region is required.');
-      if (!data.city_municipality) setError('city_municipality', 'City/Municipality is required.');
-      if (!data.barangay) setError('barangay', 'Barangay is required.');
-      return;
-    }
     if (!validate()) {
       if (!agencyFormSchema.shape.contact_email.safeParse(data.contact_email).success) {
         document.getElementById('agency-contact-email')?.focus();
       }
+      return;
+    }
+    if (!isEdit && (!data.region || !data.city_municipality || !data.barangay)) {
+      if (!data.region) setError('region', 'Region is required.');
+      if (!data.city_municipality) setError('city_municipality', 'City/Municipality is required.');
+      if (!data.barangay) setError('barangay', 'Barangay is required.');
       return;
     }
     transform((formData) => {
