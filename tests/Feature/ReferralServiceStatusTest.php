@@ -66,8 +66,14 @@ class ReferralServiceStatusTest extends TestCase
         $milestones = $referral->milestones()->count();
         $audits = AuditLog::where('entity_id', $referral->id)->count();
 
+        // Re-submitting the status alone must be a no-op: no new milestone, no
+        // audit. A title alongside the same status is a real branch update.
         $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
         $this->assertSame($milestones, $referral->milestones()->count());
+        $this->assertSame($audits, AuditLog::where('entity_id', $referral->id)->count());
+
+        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString(), null, 'Medical results received');
+        $this->assertSame($milestones + 1, $referral->milestones()->count());
         $this->assertSame($audits, AuditLog::where('entity_id', $referral->id)->count());
     }
 

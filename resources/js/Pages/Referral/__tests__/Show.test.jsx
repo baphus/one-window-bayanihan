@@ -379,22 +379,55 @@ describe('Referral/Show client request permissions', () => {
     state.role = 'AGENCY';
   });
 
-  it('shows service status and advances only for receiving agency with exact PATCH payload', () => {
+  it('opens the unified service update modal with a milestone-only save', () => {
     state.role = 'AGENCY';
     routerSpy.patch.mockClear();
     const service = { id: 'service-1', name: 'Legal assistance', pivot: { status: 'PENDING', updated_at: '2026-01-02T00:00:00Z' } };
-    const firstRender = render(<ReferralShow referral={{ ...referral, services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} />);
-    expect(screen.getByText('Pending')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Update service' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save status' }));
-    expect(routerSpy.patch).toHaveBeenCalledWith('/referrals.services.status/referral-1/service-1', { status: 'PROCESSING', reason: null, updated_at: '2026-01-02T00:00:00Z' }, expect.objectContaining({ preserveScroll: true, onFinish: expect.any(Function) }));
+    const timeline = {
+      summary: { label: 'Pending', active: 1, completed: 0, rejected: 0, total: 1 },
+      shared: [],
+      branches: [{ service_id: 'service-1', service_name: 'Legal assistance', status: 'PENDING', updated_at: '2026-01-02T00:00:00Z', removal_reason: null, events: [] }],
+    };
+    const firstRender = render(<ReferralShow referral={{ ...referral, services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={timeline} />);
+    expect(screen.getByText('No updates for this service yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Update service/ }));
+    expect(screen.getAllByText('Keep current status').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Save update' })).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText('e.g. Documents verified'), { target: { value: 'Documents verified' } });
+    fireEvent.submit(screen.getByRole('button', { name: 'Save update' }).closest('form'));
+    expect(routerSpy.patch).toHaveBeenCalledWith('/referrals.services.status/referral-1/service-1', expect.objectContaining({ status: null, title: 'Documents verified', updated_at: '2026-01-02T00:00:00Z' }), expect.objectContaining({ preserveScroll: true, onFinish: expect.any(Function) }));
 
     firstRender.unmount();
     state.agencyId = 'agency-other';
-    const { unmount } = render(<ReferralShow referral={{ ...referral, services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} />);
-    expect(screen.queryByRole('button', { name: 'Update service' })).not.toBeInTheDocument();
+    const { unmount } = render(<ReferralShow referral={{ ...referral, status: 'COMPLETED', services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={{ ...timeline, branches: [{ ...timeline.branches[0], status: 'PROCESSING' }] }} />);
+    expect(screen.queryByRole('button', { name: /Update service/ })).not.toBeInTheDocument();
     unmount();
     state.agencyId = 'agency-1';
+  });
+
+  it('changes a service status from inside the update service modal', () => {
+    state.role = 'AGENCY';
+    routerSpy.patch.mockClear();
+    const service = { id: 'service-1', name: 'Legal assistance', pivot: { status: 'PENDING', updated_at: '2026-01-02T00:00:00Z' } };
+    const timeline = {
+      summary: { label: 'Pending', active: 1, completed: 0, rejected: 0, total: 1 },
+      shared: [],
+      branches: [{ service_id: 'service-1', service_name: 'Legal assistance', status: 'PENDING', updated_at: '2026-01-02T00:00:00Z', removal_reason: null, events: [] }],
+    };
+    render(<ReferralShow referral={{ ...referral, status: 'PROCESSING', services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={timeline} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Update service/ }));
+
+    // The modal's status control is the custom combobox, so choose the option
+    // the way a user does: open it, then press the entry (it commits on mousedown).
+    fireEvent.click(screen.getByRole('combobox', { name: 'Service status' }));
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'In progress' }));
+
+    // A status change alone is a complete submission.
+    expect(screen.getByRole('button', { name: 'Save update' })).toBeEnabled();
+
+    fireEvent.submit(screen.getByRole('button', { name: 'Save update' }).closest('form'));
+    expect(routerSpy.patch).toHaveBeenCalledWith('/referrals.services.status/referral-1/service-1', expect.objectContaining({ service_id: 'service-1', status: 'PROCESSING', title: null, updated_at: '2026-01-02T00:00:00Z' }), expect.any(Object));
   });
 
   it('keeps completed services terminal and prevents their removal', () => {
