@@ -170,7 +170,7 @@ class ReferralServiceAssignmentTest extends TestCase
 
     // ── Remove service (AGENCY focal) ───────────────────────────
 
-    public function test_agency_focal_removes_service_from_referral(): void
+    public function test_case_manager_soft_removes_service_from_referral(): void
     {
         $referral = Referral::create([
             'id' => fake()->uuid(),
@@ -186,16 +186,17 @@ class ReferralServiceAssignmentTest extends TestCase
         $referral->refresh();
         $this->assertSame('Legal Assistance', $referral->required_services);
 
-        $response = $acting->delete(
-            route('referrals.services.remove', [$referral, $this->service])
+        $response = $this->actingAsWithMfa($this->caseManager)->delete(
+            route('referrals.services.remove', [$referral, $this->service]),
+            ['reason' => 'Duplicate assignment'],
         );
 
-        $response->assertRedirect();
+        $response->assertRedirect()->assertSessionHas('success');
 
-        // Pivot row removed
-        $this->assertDatabaseMissing('referral_services', [
+        $this->assertDatabaseHas('referral_services', [
             'referral_id' => $referral->id,
             'service_id' => $this->service->id,
+            'removal_reason' => 'Duplicate assignment',
         ]);
 
         // required_services text is now empty
@@ -203,7 +204,7 @@ class ReferralServiceAssignmentTest extends TestCase
         $this->assertSame('', $referral->required_services);
     }
 
-    public function test_removing_service_deletes_referral_service_requirements(): void
+    public function test_removing_service_preserves_referral_service_requirements_as_history(): void
     {
         ServiceRequirement::create([
             'service_id' => $this->service->id,
@@ -227,10 +228,12 @@ class ReferralServiceAssignmentTest extends TestCase
             'service_id' => $this->service->id,
         ]);
 
-        $acting->delete(route('referrals.services.remove', [$referral, $this->service]));
+        $this->actingAsWithMfa($this->caseManager)->delete(
+            route('referrals.services.remove', [$referral, $this->service]),
+            ['reason' => 'Duplicate assignment'],
+        );
 
-        // Requirements are soft-deleted (SoftDeleteFlag trait) — check deleted_at is set
-        $this->assertSoftDeleted('referral_service_requirements', [
+        $this->assertDatabaseHas('referral_service_requirements', [
             'referral_id' => $referral->id,
             'service_id' => $this->service->id,
         ]);
@@ -288,7 +291,7 @@ class ReferralServiceAssignmentTest extends TestCase
         ]);
     }
 
-    public function test_case_manager_cannot_remove_service(): void
+    public function test_case_manager_can_remove_service_with_reason(): void
     {
         $referral = Referral::create([
             'id' => fake()->uuid(),
@@ -310,20 +313,19 @@ class ReferralServiceAssignmentTest extends TestCase
         ]);
 
         $response = $this->actingAsWithMfa($this->caseManager)->delete(
-            route('referrals.services.remove', [$referral, $this->service])
+            route('referrals.services.remove', [$referral, $this->service]),
+            ['reason' => 'Duplicate assignment'],
         );
 
-        $response->assertRedirect();
-        $response->assertSessionHas('error');
-
-        // Service is still attached
+        $response->assertRedirect()->assertSessionHas('success');
         $this->assertDatabaseHas('referral_services', [
             'referral_id' => $referral->id,
             'service_id' => $this->service->id,
+            'removal_reason' => 'Duplicate assignment',
         ]);
     }
 
-    public function test_admin_cannot_remove_service(): void
+    public function test_admin_can_remove_service_with_reason(): void
     {
         $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
         $referral = Referral::create([
@@ -340,15 +342,15 @@ class ReferralServiceAssignmentTest extends TestCase
         );
 
         $response = $this->actingAsWithMfa($admin)->delete(
-            route('referrals.services.remove', [$referral, $this->service])
+            route('referrals.services.remove', [$referral, $this->service]),
+            ['reason' => 'Duplicate assignment'],
         );
 
-        $response->assertRedirect();
-        $response->assertSessionHas('error');
-
+        $response->assertRedirect()->assertSessionHas('success');
         $this->assertDatabaseHas('referral_services', [
             'referral_id' => $referral->id,
             'service_id' => $this->service->id,
+            'removal_reason' => 'Duplicate assignment',
         ]);
     }
 }
