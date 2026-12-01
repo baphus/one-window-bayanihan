@@ -16,6 +16,7 @@ class ScheduleOverlapTest extends TestCase
 
             $this->assertNotNull($event, "Schedule for {$command} exists.");
             $this->assertTrue($event->withoutOverlapping, "Schedule for {$command} has overlap protection.");
+            $this->assertTrue($event->onOneServer, "Schedule for {$command} runs on one server.");
         }
     }
 }

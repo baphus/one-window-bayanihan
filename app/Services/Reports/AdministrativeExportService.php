@@ -65,6 +65,8 @@ class AdministrativeExportService
             $referralIds = $referrals->modelKeys();
             $sentDates = CaseEvent::query()->whereIn('referral_id', $referralIds)->where('type', CaseEvent::TYPE_REFERRAL_SENT)->get(['referral_id', 'occurred_at'])->keyBy('referral_id');
             $agencyName = $agencyId ? Agency::query()->find($agencyId)?->name : 'All agencies';
+            DB::commit();
+
             $categories = [];
             $caseCategoryCounts = [];
             foreach ($cases as $case) {
@@ -104,9 +106,10 @@ class AdministrativeExportService
             }
             $clientCount = $cases->whereNotNull('ofw_user_id')->pluck('ofw_user_id')->unique()->count();
             $stats = $this->clientStatistics($cases);
-            DB::commit();
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
             throw $e;
         }
 

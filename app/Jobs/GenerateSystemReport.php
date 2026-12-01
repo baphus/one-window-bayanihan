@@ -70,8 +70,16 @@ class GenerateSystemReport implements ShouldBeUnique, ShouldQueue
             };
 
             $storagePath = 'generated-documents/'.$this->documentId.'/'.$document->filename;
-            if (! Storage::disk('object-storage')->put($storagePath, file_get_contents($tempPath))) {
-                throw new \RuntimeException('Failed to store generated report.');
+            $stream = fopen($tempPath, 'rb');
+            if ($stream === false) {
+                throw new \RuntimeException('Failed to open generated report.');
+            }
+            try {
+                if (! Storage::disk('object-storage')->put($storagePath, $stream)) {
+                    throw new \RuntimeException('Failed to store generated report.');
+                }
+            } finally {
+                fclose($stream);
             }
 
             $document->update([
@@ -79,8 +87,6 @@ class GenerateSystemReport implements ShouldBeUnique, ShouldQueue
                 'path' => $storagePath,
                 'file_size' => filesize($tempPath),
             ]);
-
-            @unlink($tempPath);
         } catch (\Throwable $e) {
             Log::error('GenerateSystemReport failed', [
                 'document_id' => $this->documentId,
@@ -93,9 +99,11 @@ class GenerateSystemReport implements ShouldBeUnique, ShouldQueue
                 'error_message' => $e->getMessage(),
             ]);
 
-            @unlink($tempPath ?? null);
-
             throw $e;
+        } finally {
+            if (isset($tempPath)) {
+                @unlink($tempPath);
+            }
         }
     }
 

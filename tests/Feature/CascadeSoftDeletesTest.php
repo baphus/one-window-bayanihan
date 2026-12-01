@@ -230,6 +230,23 @@ class CascadeSoftDeletesTest extends TestCase
         $this->assertNull($referral->deleted_by);
     }
 
+    public function test_cascade_processes_more_than_one_chunk(): void
+    {
+        $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
+        $case = CaseFile::factory()->create(['status' => 'ARCHIVED', 'user_id' => $admin->id]);
+        Referral::factory()->count(251)->create(['case_id' => $case->id]);
+
+        $this->actingAsWithMfa($admin);
+        $service = app(CaseService::class);
+        $service->deleteArchivedCase($case, 'Chunk boundary test', $admin);
+
+        $this->assertSame(251, Referral::onlyTrashed()->where('case_id', $case->id)->count());
+
+        $service->restoreTrashedCase($case->id, $admin);
+
+        $this->assertSame(251, Referral::where('case_id', $case->id)->count());
+    }
+
     private function comment(Referral $referral, User $author): ReferralComment
     {
         return ReferralComment::create([

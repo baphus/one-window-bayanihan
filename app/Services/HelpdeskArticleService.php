@@ -6,9 +6,11 @@ use App\Models\User;
 
 class HelpdeskArticleService
 {
+    private ?array $articles = null;
+
     public function all(): array
     {
-        return json_decode(file_get_contents(resource_path('helpdesk/articles.json')), true, flags: JSON_THROW_ON_ERROR);
+        return $this->articles ??= json_decode(file_get_contents(resource_path('helpdesk/articles.json')), true, flags: JSON_THROW_ON_ERROR);
     }
 
     public function allowedArticles(?User $user): array
