@@ -25,14 +25,14 @@ class ReferralServiceStatusTest extends TestCase
         $referral->services()->attach($service->id);
         $logic = app(ReferralService::class);
 
-        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id);
+        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
         $pivot = $referral->services()->first()->pivot;
         $this->assertSame('PROCESSING', $pivot->status);
         $this->assertNotNull($pivot->started_at);
         $this->assertNull($pivot->completed_at);
         $this->assertSame($agencyUser->id, $pivot->updated_by);
 
-        $logic->updateServiceStatus($referral, $service->id, 'COMPLETED', $agencyUser->id);
+        $logic->updateServiceStatus($referral, $service->id, 'COMPLETED', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
         $pivot = $referral->fresh()->services()->first()->pivot;
         $this->assertSame('COMPLETED', $pivot->status);
         $this->assertNotNull($pivot->started_at);
@@ -46,13 +46,15 @@ class ReferralServiceStatusTest extends TestCase
         [$referral, $service, $agencyUser] = $this->serviceFixture();
         $referral->services()->attach($service->id);
 
-        $this->actingAsWithMfa($agencyUser)->patch(route('referrals.services.status', [$referral, $service]), ['status' => 'PROCESSING'])
+        $this->actingAsWithMfa($agencyUser)->patch(route('referrals.services.status', [$referral, $service]), ['status' => 'PROCESSING', 'updated_at' => $referral->services()->first()->pivot->updated_at->toISOString()])
             ->assertRedirect()->assertSessionHas('success');
         $this->assertDatabaseHas('referral_services', ['referral_id' => $referral->id, 'service_id' => $service->id, 'status' => 'PROCESSING']);
 
-        $admin = User::factory()->create(['role' => UserRole::ADMIN->value]);
-        $this->actingAsWithMfa($admin)->patch(route('referrals.services.status', [$referral, $service]), ['status' => 'COMPLETED'])
-            ->assertForbidden();
+        $admin = User::factory()->create(['role' => UserRole::ADMIN->value, 'is_active' => true]);
+        $this->actingAsWithMfa($admin)->patch(route('referrals.services.status', [$referral, $service]), [
+            'status' => 'COMPLETED',
+            'updated_at' => DB::table('referral_services')->where('referral_id', $referral->id)->where('service_id', $service->id)->value('updated_at'),
+        ])->assertRedirect()->assertSessionHas('success');
     }
 
     public function test_duplicate_status_does_not_create_duplicate_milestone_or_audit(): void
@@ -60,11 +62,11 @@ class ReferralServiceStatusTest extends TestCase
         [$referral, $service, $agencyUser] = $this->serviceFixture();
         $referral->services()->attach($service->id);
         $logic = app(ReferralService::class);
-        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id);
+        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
         $milestones = $referral->milestones()->count();
         $audits = AuditLog::where('entity_id', $referral->id)->count();
 
-        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id);
+        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
         $this->assertSame($milestones, $referral->milestones()->count());
         $this->assertSame($audits, AuditLog::where('entity_id', $referral->id)->count());
     }
@@ -78,19 +80,24 @@ class ReferralServiceStatusTest extends TestCase
 
         [$withService, $assigned, $actor] = $this->serviceFixture();
         $withService->services()->attach($assigned->id);
-        $logic->updateServiceStatus($withService, $assigned->id, 'PROCESSING', $actor->id);
-        $logic->updateServiceStatus($withService, $assigned->id, 'COMPLETED', $actor->id);
+        $logic->updateServiceStatus($withService, $assigned->id, 'PROCESSING', $actor->id, $withService->fresh()->services()->first()->pivot->updated_at->toISOString());
+        $logic->updateServiceStatus($withService, $assigned->id, 'COMPLETED', $actor->id, $withService->fresh()->services()->first()->pivot->updated_at->toISOString());
         $logic->updateStatus($withService->id, 'COMPLETED', null, null, $actor->id);
         $this->assertDatabaseHas('referrals', ['id' => $withService->id, 'status' => 'COMPLETED']);
     }
 
-    public function test_completed_service_cannot_be_detached(): void
+    public function test_completed_service_can_be_soft_removed_with_history(): void
     {
         [$referral, $service, $agencyUser] = $this->serviceFixture();
         $referral->services()->attach($service->id, ['status' => 'COMPLETED']);
 
-        $this->expectException(\InvalidArgumentException::class);
-        app(ReferralService::class)->removeService($referral, $service->id);
+        app(ReferralService::class)->removeService($referral, $service->id, $agencyUser->id, 'Duplicate assignment');
+
+        $this->assertDatabaseHas('referral_services', [
+            'referral_id' => $referral->id,
+            'service_id' => $service->id,
+            'removal_reason' => 'Duplicate assignment',
+        ]);
     }
 
     public function test_migration_backfills_completed_parent_without_inventing_milestones(): void
@@ -118,7 +125,7 @@ class ReferralServiceStatusTest extends TestCase
         $logic = app(ReferralService::class);
 
         try {
-            $logic->updateServiceStatus($referral, $service->id, 'COMPLETED', $agencyUser->id);
+            $logic->updateServiceStatus($referral, $service->id, 'COMPLETED', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
             $this->fail('Skipped transition accepted.');
         } catch (\InvalidArgumentException) {
             $this->assertDatabaseHas('referral_services', ['referral_id' => $referral->id, 'status' => 'ASSIGNED']);
@@ -133,7 +140,7 @@ class ReferralServiceStatusTest extends TestCase
         [$referral, $service, $agencyUser] = $this->serviceFixture();
         $referral->services()->attach($service->id);
         $logic = app(ReferralService::class);
-        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id);
+        $logic->updateServiceStatus($referral, $service->id, 'PROCESSING', $agencyUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
         $timeline = $logic->getReferralTimeline($referral->fresh(['milestones.user']));
         $event = collect($timeline)->firstWhere('service_id', $service->id);
 
@@ -150,7 +157,7 @@ class ReferralServiceStatusTest extends TestCase
         $otherUser = User::factory()->create(['agcy_id' => $otherAgency->id, 'role' => UserRole::AGENCY->value, 'is_active' => true]);
 
         $this->expectException(HttpException::class);
-        app(ReferralService::class)->updateServiceStatus($referral, $service->id, 'PROCESSING', $otherUser->id);
+        app(ReferralService::class)->updateServiceStatus($referral, $service->id, 'PROCESSING', $otherUser->id, $referral->fresh()->services()->first()->pivot->updated_at->toISOString());
     }
 
     private function serviceFixture(): array

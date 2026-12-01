@@ -131,6 +131,7 @@ class ReferralServiceAddMilestoneTest extends TestCase
     public function test_requirement_description_can_be_cleared_without_changing_omitted_fields(): void
     {
         $referral = $this->makeReferral();
+        $referral->services()->attach($this->service->id, ['status' => 'PENDING']);
         $requirement = ReferralServiceRequirement::create([
             'referral_id' => $referral->id,
             'service_id' => $this->service->id,

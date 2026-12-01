@@ -102,6 +102,7 @@ class CaseEventRecorder
             'title' => $milestone->title,
             'description' => $milestone->description,
             'meta' => ['milestone_id' => $milestone->id, ...$meta],
+            'occurred_at' => $milestone->occurred_at ?? $milestone->created_at,
         ], $userId);
     }
 
@@ -134,7 +135,7 @@ class CaseEventRecorder
             'description' => $payload['description'] ?? null,
             'meta' => $payload['meta'] ?? null,
             'actor_type' => $this->actorType($userId),
-            'occurred_at' => now(),
+            'occurred_at' => $payload['occurred_at'] ?? now(),
         ]);
     }
 

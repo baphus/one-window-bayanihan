@@ -29,12 +29,15 @@ class Milestone extends Model
         'requirements',
         'refr_id',
         'client_request_id',
+        'service_id',
+        'occurred_at',
         'user_id',
     ];
 
     protected $casts = [
         'is_deleted' => 'boolean',
         'requirements' => 'array',
+        'occurred_at' => 'datetime',
     ];
 
     public function referral()
@@ -45,6 +48,11 @@ class Milestone extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function service()
+    {
+        return $this->belongsTo(Service::class);
     }
 
     public function clientRequest()

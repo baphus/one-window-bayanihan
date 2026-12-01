@@ -360,34 +360,39 @@ describe('Referral/Show client request permissions', () => {
 
   it('confirms removing an assigned service before deleting it', () => {
     routerSpy.delete.mockClear();
-    render(<ReferralShow referral={{ ...referral, services: [{ id: 'service-1', name: 'Financial Aid' }], service_requirements: [{ id: 'req-1', name: 'Valid ID', service_id: 'service-1' }] }} clientRequestHistory={[]} clientRequestPermissions={{ canCreate: true, canReply: true, canTransition: true, canRevokeAccess: true }} timeline={[]} />);
+    state.role = 'CASE_MANAGER';
+    render(<ReferralShow referral={{ ...referral, services: [{ id: 'service-1', name: 'Financial Aid', pivot: { status: 'PENDING', updated_at: '2026-01-02T00:00:00Z' } }], service_requirements: [{ id: 'req-1', name: 'Valid ID', service_id: 'service-1' }] }} clientRequestHistory={[]} clientRequestPermissions={{ canCreate: true, canReply: true, canTransition: true, canRevokeAccess: true }} timeline={[]} />);
 
     fireEvent.click(screen.getByTitle('Remove Financial Aid'));
     expect(screen.getByRole('dialog', { name: 'Remove assigned service?' })).toHaveTextContent('Financial Aid');
-    expect(screen.getByRole('dialog')).toHaveTextContent('referral-specific requirement checklist');
-    expect(screen.getByRole('dialog')).toHaveTextContent('service catalog will not be changed');
+    expect(screen.getByRole('dialog')).toHaveTextContent('history will remain visible');
     expect(routerSpy.delete).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(routerSpy.delete).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTitle('Remove Financial Aid'));
+    fireEvent.change(screen.getByLabelText('Removal reason'), { target: { value: 'Duplicate assignment' } });
     fireEvent.click(screen.getByRole('button', { name: 'Remove service' }));
     expect(routerSpy.delete).toHaveBeenCalledTimes(1);
-    expect(routerSpy.delete).toHaveBeenCalledWith('/referrals.services.remove/referral-1/service-1', { preserveScroll: true, onSuccess: expect.any(Function) });
+    expect(routerSpy.delete).toHaveBeenCalledWith('/referrals.services.remove/referral-1/service-1', expect.objectContaining({ data: { reason: 'Duplicate assignment' }, preserveScroll: true, onSuccess: expect.any(Function) }));
+    state.role = 'AGENCY';
   });
 
   it('shows service status and advances only for receiving agency with exact PATCH payload', () => {
+    state.role = 'AGENCY';
     routerSpy.patch.mockClear();
-    const service = { id: 'service-1', name: 'Legal assistance', pivot: { status: 'ASSIGNED' } };
-    render(<ReferralShow referral={{ ...referral, services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} />);
-    expect(screen.getByText('Assigned')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Start processing' }));
-    expect(routerSpy.patch).toHaveBeenCalledWith('/referrals.services.status/referral-1/service-1', { status: 'PROCESSING' }, expect.objectContaining({ preserveScroll: true, onFinish: expect.any(Function) }));
+    const service = { id: 'service-1', name: 'Legal assistance', pivot: { status: 'PENDING', updated_at: '2026-01-02T00:00:00Z' } };
+    const firstRender = render(<ReferralShow referral={{ ...referral, services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} />);
+    expect(screen.getByText('Pending')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Update service' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save status' }));
+    expect(routerSpy.patch).toHaveBeenCalledWith('/referrals.services.status/referral-1/service-1', { status: 'PROCESSING', reason: null, updated_at: '2026-01-02T00:00:00Z' }, expect.objectContaining({ preserveScroll: true, onFinish: expect.any(Function) }));
 
+    firstRender.unmount();
     state.agencyId = 'agency-other';
     const { unmount } = render(<ReferralShow referral={{ ...referral, services: [service] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} />);
-    expect(screen.queryByRole('button', { name: 'Start processing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Update service' })).not.toBeInTheDocument();
     unmount();
     state.agencyId = 'agency-1';
   });
@@ -395,19 +400,20 @@ describe('Referral/Show client request permissions', () => {
   it('keeps completed services terminal and prevents their removal', () => {
     render(<ReferralShow referral={{ ...referral, services: [{ id: 'service-done', name: 'Legal assistance', pivot: { status: 'COMPLETED' } }] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} />);
     expect(screen.getByText('Completed')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start processing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Update service' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mark completed' })).not.toBeInTheDocument();
     expect(screen.queryByTitle('Remove Legal assistance')).not.toBeInTheDocument();
   });
 
   it('locks service changes and assignment for rejected referrals', () => {
     render(<ReferralShow referral={{ ...referral, status: 'REJECTED', services: [{ id: 'service-1', name: 'Legal assistance' }] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} serviceRequirements={[{ id: 'catalog-1', title: 'Other service' }]} />);
-    expect(screen.queryByRole('button', { name: 'Start processing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Update service' })).not.toBeInTheDocument();
     expect(screen.queryByTitle('Remove Legal assistance')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Service' })).not.toBeInTheDocument();
   });
 
   it('blocks parent completion while services remain and keeps zero-service completion option', () => {
+    state.role = 'AGENCY';
     const pendingService = { id: 'service-1', name: 'Legal assistance', pivot: { status: 'PROCESSING' } };
     const { rerender } = render(<ReferralShow referral={{ ...referral, services: [pendingService] }} clientRequestHistory={[]} clientRequestPermissions={{}} timeline={[]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Update Status' }));
