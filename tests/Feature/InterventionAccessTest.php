@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Agency;
 use App\Models\CaseFile;
 use App\Models\Referral;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -99,11 +100,15 @@ class InterventionAccessTest extends TestCase
             'is_active' => true,
         ]);
 
+        $service = Service::create(['name' => 'Agency Service', 'agcy_id' => $this->dmw->id]);
+        $this->referral->services()->attach($service->id, ['status' => 'PENDING']);
+
         $response = $this->actingAsWithMfa($agencyUser)->post(
             route('referrals.milestones.store', $this->referral),
             [
                 'title' => 'Agency Milestone',
                 'description' => 'Agency added milestone to referral.',
+                'service_id' => $service->id,
             ],
         );
 

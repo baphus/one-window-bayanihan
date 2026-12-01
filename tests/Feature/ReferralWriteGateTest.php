@@ -60,9 +60,11 @@ class ReferralWriteGateTest extends TestCase
     public function agency_can_add_a_milestone_after_accepting(): void
     {
         $this->referral->update(['status' => 'PROCESSING']);
+        $service = Service::create(['name' => 'Legal Assistance', 'agcy_id' => $this->agency->id]);
+        $this->referral->services()->attach($service->id, ['status' => 'PENDING']);
 
         $this->actingAsWithMfa($this->agencyUser)
-            ->post(route('referrals.milestones.store', $this->referral), ['title' => 'Accepted update'])
+            ->post(route('referrals.milestones.store', $this->referral), ['title' => 'Accepted update', 'service_id' => $service->id])
             ->assertRedirect();
 
         $this->assertDatabaseHas('milestones', ['title' => 'Accepted update', 'refr_id' => $this->referral->id]);
@@ -119,14 +121,16 @@ class ReferralWriteGateTest extends TestCase
             'service_id' => $service->id,
         ]);
 
-        // And removing it again is not gated either.
-        $this->actingAsWithMfa($this->agencyUser)
-            ->delete(route('referrals.services.remove', [$this->referral, $service]))
+        // Removal is now an oversight action and keeps a tombstone for history.
+        $manager = User::factory()->create(['role' => UserRole::CASE_MANAGER->value]);
+        $this->actingAsWithMfa($manager)
+            ->delete(route('referrals.services.remove', [$this->referral, $service]), ['reason' => 'Duplicate assignment'])
             ->assertRedirect();
 
-        $this->assertDatabaseMissing('referral_services', [
+        $this->assertDatabaseHas('referral_services', [
             'referral_id' => $this->referral->id,
             'service_id' => $service->id,
+            'removal_reason' => 'Duplicate assignment',
         ]);
     }
 
@@ -141,8 +145,7 @@ class ReferralWriteGateTest extends TestCase
         $manager = User::factory()->create(['role' => UserRole::CASE_MANAGER->value]);
 
         $this->actingAsWithMfa($manager)
-            ->delete(route('referrals.services.remove', [$this->referral, '00000000-0000-0000-0000-000000000000']))
-            ->assertRedirect()
-            ->assertSessionHas('error');
+            ->delete(route('referrals.services.remove', [$this->referral, '00000000-0000-0000-0000-000000000000']), ['reason' => 'Wrong assignment'])
+            ->assertNotFound();
     }
 }

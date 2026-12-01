@@ -7,6 +7,7 @@ use App\Models\Agency;
 use App\Models\CaseFile;
 use App\Models\Milestone;
 use App\Models\Referral;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
@@ -21,6 +22,8 @@ class ReferralMilestoneTest extends TestCase
     private CaseFile $case;
 
     private Referral $referral;
+
+    private Service $service;
 
     protected function setUp(): void
     {
@@ -42,6 +45,8 @@ class ReferralMilestoneTest extends TestCase
             'case_id' => $this->case->id,
             'agcy_id' => $this->agency->id,
         ]);
+        $this->service = Service::create(['name' => 'Test Service', 'agcy_id' => $this->agency->id]);
+        $this->referral->services()->attach($this->service->id, ['status' => 'PENDING']);
     }
 
     #[Test]
@@ -59,6 +64,7 @@ class ReferralMilestoneTest extends TestCase
             [
                 'title' => 'Initial Assessment Completed',
                 'description' => 'Completed the initial assessment for the client.',
+                'service_id' => $this->service->id,
             ],
         );
 
@@ -106,6 +112,7 @@ class ReferralMilestoneTest extends TestCase
             route('referrals.milestones.store', $this->referral),
             [
                 'title' => 'Milestone Without Description',
+                'service_id' => $this->service->id,
             ],
         );
 
@@ -133,6 +140,7 @@ class ReferralMilestoneTest extends TestCase
                 'title' => 'Document Collection',
                 'description' => 'Collect all required documents',
                 'requirements' => ['Passport', 'Birth Certificate', 'Medical Clearance'],
+                'service_id' => $this->service->id,
             ],
         );
 
@@ -164,6 +172,7 @@ class ReferralMilestoneTest extends TestCase
             route('referrals.milestones.store', $this->referral),
             [
                 'title' => 'Progress Update',
+                'service_id' => $this->service->id,
             ],
         );
 
@@ -215,6 +224,7 @@ class ReferralMilestoneTest extends TestCase
             route('referrals.milestones.store', $this->referral),
             [
                 'title' => 'Accepted Milestone',
+                'service_id' => $this->service->id,
             ],
         );
 
