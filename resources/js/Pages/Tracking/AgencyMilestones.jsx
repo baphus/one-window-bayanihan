@@ -68,6 +68,8 @@ export default function AgencyMilestones({ trackingId, trackedCase, agencyMilest
   const milestoneCount = agencyMilestones?.milestoneCount ?? 0;
   const milestones = agencyMilestones?.milestones ?? [];
   const latestUpdate = agencyMilestones?.latestUpdate;
+  const serviceBranches = agencyMilestones?.serviceBranches ?? [];
+  const sharedMilestones = milestones.filter((milestone) => !milestone.service_id);
   const backHref = backUrl ?? route('track.show', { tracker_number: trackingId });
   const referralConfig = REFERRAL_STATUS_CONFIG[agencyMilestones?.status] ?? REFERRAL_STATUS_CONFIG.PENDING;
 
@@ -89,13 +91,23 @@ export default function AgencyMilestones({ trackingId, trackedCase, agencyMilest
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,1fr)]">
         <div className="min-w-0 space-y-5">
           <Panel title="Referral activity" icon="timeline">
-            {milestones.length === 0 ? (
-              <div className="py-6 text-center">
-                <span className="material-symbols-outlined text-3xl text-slate-300" aria-hidden="true">hourglass_empty</span>
-                <h3 className="mt-2 text-sm font-bold text-slate-900">No referral activity recorded yet</h3>
-                <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-slate-500">Recorded updates will appear here as your referral progresses.</p>
+            {sharedMilestones.length > 0 && <UnifiedTimeline items={sharedMilestones.map((milestone) => ({ ...milestone, actor: milestone.actor ?? milestone.by }))} eventConfig={MILESTONE_EVENT_CONFIG} />}
+            {serviceBranches.length > 0 ? (
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                {serviceBranches.map((branch) => (
+                  <section key={branch.id} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="min-w-0 break-words text-sm font-bold text-slate-900">{branch.name}</h3>
+                      <span className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700">{formatStatusLabel(branch.status)}</span>
+                    </div>
+                    {branch.removalReason && <p className="mt-2 text-xs text-slate-600">Removed: {branch.removalReason}</p>}
+                    <div className="mt-3"><UnifiedTimeline items={(branch.milestones ?? []).map((milestone) => ({ ...milestone, actor: milestone.actor ?? milestone.by }))} eventConfig={MILESTONE_EVENT_CONFIG} emptyTitle="No service updates yet." /></div>
+                  </section>
+                ))}
               </div>
-            ) : <UnifiedTimeline items={milestones.map((milestone) => ({ ...milestone, actor: milestone.actor ?? milestone.by }))} eventConfig={MILESTONE_EVENT_CONFIG} />}
+            ) : milestones.length === 0 ? (
+              <div className="py-6 text-center"><span className="material-symbols-outlined text-3xl text-slate-300" aria-hidden="true">hourglass_empty</span><h3 className="mt-2 text-sm font-bold text-slate-900">No services assigned</h3><p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-slate-500">Recorded updates will appear here as services are assigned.</p></div>
+            ) : null}
           </Panel>
         </div>
 

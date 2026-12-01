@@ -160,7 +160,7 @@ class ReferralController extends Controller
             'caseIdentity' => $referral->caseIdentity(),
             'serviceRequirements' => $serviceRequirements,
             'overdueDays' => $overdueDays,
-            'timeline' => $this->referralService->getReferralTimeline($referral),
+            'timeline' => $this->referralService->getReferralBranchTimeline($referral),
             'clientRequestHistory' => $clientRequestHistory,
             'clientRequestPermissions' => $request->user()->role === UserRole::CASE_MANAGER->value
                 ? ['canCreate' => false, 'canReply' => false, 'canTransition' => false, 'canRevokeAccess' => false]
@@ -253,6 +253,10 @@ class ReferralController extends Controller
                 ->with('error', 'Cannot add milestones to a completed referral.');
         }
 
+        if ($request->user()->isAgency() && ! $request->filled('service_id')) {
+            return redirect()->back()->with('error', 'Agency milestones must belong to a service.');
+        }
+
         // Agencies may only add milestones after accepting the referral.
         if ($request->user()->role === UserRole::AGENCY->value && ! in_array($referral->status, ['PROCESSING', 'FOR_COMPLIANCE', 'COMPLETED'], true)) {
             return redirect()
@@ -266,6 +270,8 @@ class ReferralController extends Controller
             $request->input('description'),
             $request->user()->id,
             $request->input('requirements'),
+            $request->input('service_id'),
+            $request->date('occurred_at'),
         );
 
         return redirect()
@@ -488,16 +494,22 @@ class ReferralController extends Controller
         $referral = $this->referralService->getReferral($id);
         $this->authorizeReferralAccess($referral, $request->user());
 
-        if ($request->user()->role !== UserRole::AGENCY->value) {
+        $serviceId = $request->input('service_id');
+        $restoring = $serviceId && $referral->services()->where('services.id', $serviceId)->wherePivotNotNull('removed_at')->exists();
+        if ($restoring && ! $request->user()->isAdmin() && ! $request->user()->isCaseManager()) {
+            return redirect()->back()->with('error', 'Only case managers and administrators can restore services.');
+        }
+        if (! $restoring && ! $request->user()->isAgency()) {
             return redirect()->back()->with('error', 'Only the receiving agency can manage services.');
         }
 
         $validated = $request->validate([
             'service_id' => 'required|string|exists:services,id',
+            'reason' => [$restoring ? 'required' : 'nullable', 'string', 'max:5000'],
         ]);
 
         try {
-            $this->referralService->addService($referral, $validated['service_id'], $request->user()->id);
+            $this->referralService->addService($referral, $validated['service_id'], $request->user()->id, $validated['reason'] ?? null);
 
             AuditLogger::assignService()
                 ->by($request->user())
@@ -517,7 +529,14 @@ class ReferralController extends Controller
         $referral = $this->referralService->getReferral($id);
         $this->authorizeReferralAccess($referral, $request->user());
         try {
-            $this->referralService->updateServiceStatus($referral, $serviceId, $request->validated('status'), $request->user()->id);
+            $this->referralService->updateServiceStatus(
+                $referral,
+                $serviceId,
+                $request->validated('status'),
+                $request->user()->id,
+                $request->validated('updated_at'),
+                $request->validated('reason'),
+            );
 
             return redirect()->back()->with('success', 'Service status updated.');
         } catch (\InvalidArgumentException $exception) {
@@ -530,18 +549,20 @@ class ReferralController extends Controller
         $referral = $this->referralService->getReferral($id);
         $this->authorizeReferralAccess($referral, $request->user());
 
-        if ($request->user()->role !== UserRole::AGENCY->value) {
-            return redirect()->back()->with('error', 'Only the receiving agency can manage services.');
+        if (! $request->user()->isAdmin() && ! $request->user()->isCaseManager()) {
+            return redirect()->back()->with('error', 'Only case managers and administrators can remove services.');
         }
 
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:5000']]);
+
         try {
-            $this->referralService->removeService($referral, $serviceId);
+            $this->referralService->removeService($referral, $serviceId, $request->user()->id, $validated['reason']);
 
             AuditLogger::unassignService()
                 ->by($request->user())
                 ->forEntity($referral, $referral->agency?->name)
                 ->module(AuditModule::REFERRAL)
-                ->context(['service_id' => $serviceId], null)
+                ->context(['service_id' => $serviceId], ['removal_reason' => $validated['reason']])
                 ->write();
 
             return redirect()->back()->with('success', 'Service removed from referral.');

@@ -131,6 +131,7 @@ class ReferralServiceAddMilestoneTest extends TestCase
     public function test_requirement_description_can_be_cleared_without_changing_omitted_fields(): void
     {
         $referral = $this->makeReferral();
+        $referral->services()->attach($this->service->id, ['status' => 'PENDING']);
         $requirement = ReferralServiceRequirement::create([
             'referral_id' => $referral->id,
             'service_id' => $this->service->id,
@@ -243,7 +244,7 @@ class ReferralServiceAddMilestoneTest extends TestCase
         Referral::whereKey($referral->id)->update(['status' => 'COMPLETED']);
 
         try {
-            $this->referralService->removeService($referral, $this->service->id);
+            $this->referralService->removeService($referral, $this->service->id, $this->caseManager->id, 'Duplicate assignment');
             $this->fail('Expected completed referral to reject service removal.');
         } catch (\InvalidArgumentException $e) {
             $this->assertSame('Cannot modify services on a completed referral.', $e->getMessage());

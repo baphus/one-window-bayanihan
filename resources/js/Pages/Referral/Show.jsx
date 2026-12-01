@@ -31,6 +31,41 @@ function tomorrowDate() {
   return `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
 }
 
+function BranchingTimeline({ timeline, canAddServiceMilestone, canAddGeneralMilestone, canRestoreService, onAddMilestone, onRestoreService }) {
+    const data = Array.isArray(timeline) ? { shared: timeline, branches: [], summary: null } : (timeline ?? {});
+    const branches = data.branches ?? [];
+
+    return (
+        <div className="space-y-4">
+            {data.summary && <p className="text-[12px] font-semibold text-slate-600">{data.summary.label} · {data.summary.active} active · {data.summary.completed} completed</p>}
+            {(data.shared ?? []).length > 0 && <UnifiedTimeline items={data.shared} eventConfig={TIMELINE_EVENT_CONFIG} />}
+            {branches.length > 0 ? (
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    {branches.map((branch) => (
+                        <section key={branch.service_id} className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="min-w-0 break-words text-[13px] font-bold text-slate-900">{branch.service_name}</h3>
+                                <StatusBadge status={branch.status} />
+                            </div>
+                            {branch.removal_reason && <p className="mt-2 text-[11px] text-slate-600">Removed: {branch.removal_reason}</p>}
+                            {canRestoreService && branch.status === 'REMOVED' && <button type="button" onClick={() => onRestoreService(branch)} className="mt-3 h-[32px] w-full rounded-md border border-blue-900 px-3 text-[11px] font-bold text-blue-900 hover:bg-blue-50">Restore service</button>}
+                            <div className="mt-3">
+                                <UnifiedTimeline items={branch.events ?? []} eventConfig={TIMELINE_EVENT_CONFIG} emptyTitle="No service updates yet." />
+                            </div>
+                            {canAddServiceMilestone && branch.status !== 'REMOVED' && (
+                                <button type="button" onClick={() => onAddMilestone(branch.service_id)} className="mt-3 h-[32px] w-full rounded-md border border-blue-900 px-3 text-[11px] font-bold text-blue-900 hover:bg-blue-50">
+                                    + Add service milestone
+                                </button>
+                            )}
+                        </section>
+                    ))}
+                </div>
+            ) : <p className="text-[12px] text-slate-500">No services assigned.</p>}
+            {canAddGeneralMilestone && <button type="button" onClick={() => onAddMilestone(null)} className="h-[34px] w-full rounded-md bg-[#233f82] px-3 text-[12px] font-bold text-white hover:bg-[#172c63]">+ Add general milestone</button>}
+        </div>
+    );
+}
+
 const TIMELINE_EVENT_CONFIG = {
   referral_sent:   { dot: 'bg-purple-50 border-purple-200 text-purple-600', icon: 'forward_to_inbox' },
   referral_status: { dot: 'bg-amber-50 border-amber-200 text-amber-600',   icon: 'sync_alt' },
@@ -602,22 +637,29 @@ function ClientRequestsSection({ referral, requests, permissions, isReceivingAge
     );
 }
 
-function ServiceCard({ service, referral, isAgency, canUpdateServiceStatus, serviceRequirements }) {
+function ServiceCard({ service, referral, canUpdateServiceStatus, canRemoveService, serviceRequirements }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const [statusSubmitting, setStatusSubmitting] = useState(false);
     const [statusError, setStatusError] = useState('');
+    const [showStatusForm, setShowStatusForm] = useState(false);
+    const [nextStatus, setNextStatus] = useState('PROCESSING');
+    const [statusReason, setStatusReason] = useState('');
+    const [removalReason, setRemovalReason] = useState('');
     const serviceStatus = service.pivot?.status ?? 'ASSIGNED';
-    const serviceStatusLabels = { ASSIGNED: 'Assigned', PROCESSING: 'Processing', COMPLETED: 'Completed' };
-    const canAdvanceStatus = canUpdateServiceStatus && ['PROCESSING', 'FOR_COMPLIANCE'].includes(referral.status) && serviceStatus !== 'COMPLETED';
-    const canModify = canUpdateServiceStatus && !['COMPLETED', 'REJECTED'].includes(referral.status) && serviceStatus !== 'COMPLETED';
+    const serviceStatusLabels = { ASSIGNED: 'Assigned', PENDING: 'Pending', PROCESSING: 'Processing', FOR_COMPLIANCE: 'For compliance', COMPLETED: 'Completed', REJECTED: 'Rejected' };
+    const transitions = { ASSIGNED: ['PROCESSING', 'REJECTED'], PENDING: ['PROCESSING', 'REJECTED'], PROCESSING: ['FOR_COMPLIANCE', 'COMPLETED', 'REJECTED'], FOR_COMPLIANCE: ['PROCESSING', 'COMPLETED', 'REJECTED'] };
+    const allowedStatuses = transitions[serviceStatus] ?? [];
+    const canChangeStatus = canUpdateServiceStatus && ['PROCESSING', 'FOR_COMPLIANCE'].includes(referral.status) && allowedStatuses.length > 0;
+    const canModifyRequirements = canUpdateServiceStatus && !['COMPLETED', 'REJECTED'].includes(referral.status) && !['COMPLETED', 'REJECTED'].includes(serviceStatus);
 
-    function advanceServiceStatus() {
-        if (!canAdvanceStatus || statusSubmitting) return;
-        const nextStatus = serviceStatus === 'ASSIGNED' ? 'PROCESSING' : 'COMPLETED';
+    function submitServiceStatus(event) {
+        event.preventDefault();
+        if (!canChangeStatus || statusSubmitting) return;
         setStatusError('');
         setStatusSubmitting(true);
-        router.patch(route('referrals.services.status', [referral.id, service.id]), { status: nextStatus }, {
+        router.patch(route('referrals.services.status', [referral.id, service.id]), { status: nextStatus, reason: statusReason || null, updated_at: service.pivot?.updated_at }, {
             preserveScroll: true,
+            onSuccess: () => { setShowStatusForm(false); setStatusReason(''); },
             onError: (errors) => setStatusError(Object.values(errors ?? {}).flat().find(Boolean) || 'Unable to update service status.'),
             onFinish: () => setStatusSubmitting(false),
         });
@@ -689,8 +731,8 @@ function ServiceCard({ service, referral, isAgency, canUpdateServiceStatus, serv
                     </span>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-2">
-                    {canAdvanceStatus && <button type="button" onClick={advanceServiceStatus} disabled={statusSubmitting} className="h-7 rounded-md bg-blue-900 px-2.5 text-[10px] font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">{statusSubmitting ? 'Saving…' : serviceStatus === 'ASSIGNED' ? 'Start processing' : 'Mark completed'}</button>}
-                    {canModify && (
+                    {canChangeStatus && <button type="button" onClick={() => { setNextStatus(allowedStatuses[0]); setShowStatusForm(true); }} disabled={statusSubmitting} className="h-7 rounded-md bg-blue-900 px-2.5 text-[10px] font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60">Update service</button>}
+                    {canRemoveService && service.pivot?.removed_at == null && serviceStatus !== 'COMPLETED' && (
                         <button
                             type="button"
                             onClick={() => setRemoveConfirmationOpen(true)}
@@ -706,14 +748,16 @@ function ServiceCard({ service, referral, isAgency, canUpdateServiceStatus, serv
             <ConfirmDialog
                 open={removeConfirmationOpen}
                 title="Remove assigned service?"
-                message={`Remove ${service.name} and its referral-specific requirement checklist from this referral? The service catalog will not be changed.`}
+                message={<span className="block text-left">Remove {service.name} from this referral? Its history will remain visible.<label className="mt-3 block text-[11px] font-bold text-slate-600">Reason *<textarea aria-label="Removal reason" value={removalReason} onChange={(event) => setRemovalReason(event.target.value)} rows={3} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal" /></label></span>}
                 confirmLabel="Remove service"
                 tone="danger"
-                onCancel={() => setRemoveConfirmationOpen(false)}
+                disabled={!removalReason.trim()}
+                onCancel={() => { setRemoveConfirmationOpen(false); setRemovalReason(''); }}
                 onConfirm={() => {
+                    if (!removalReason.trim()) return;
                     router.delete(route('referrals.services.remove', [referral.id, service.id]), {
-                        preserveScroll: true,
-                        onSuccess: () => setRemoveConfirmationOpen(false),
+                        data: { reason: removalReason.trim() }, preserveScroll: true,
+                        onSuccess: () => { setRemoveConfirmationOpen(false); setRemovalReason(''); },
                     });
                 }}
             />
@@ -729,6 +773,14 @@ function ServiceCard({ service, referral, isAgency, canUpdateServiceStatus, serv
                 onConfirm={handleDeleteRequirement}
             />
 
+            {showStatusForm && (
+                <form onSubmit={submitServiceStatus} className="space-y-2 border-t border-slate-200 px-3 py-3">
+                    <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">New status</label>
+                    <Select value={nextStatus} onChange={(event) => { setNextStatus(event.target.value); setStatusReason(''); }} className="w-full text-xs">{allowedStatuses.map((status) => <option key={status} value={status}>{serviceStatusLabels[status]}</option>)}</Select>
+                    {['FOR_COMPLIANCE', 'REJECTED'].includes(nextStatus) && <textarea aria-label="Status reason" required value={statusReason} onChange={(event) => setStatusReason(event.target.value)} rows={3} placeholder={nextStatus === 'FOR_COMPLIANCE' ? 'Tell the client what action is needed' : 'Reason service cannot proceed'} className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs" />}
+                    <div className="flex justify-end gap-2"><button type="button" onClick={() => setShowStatusForm(false)} className="h-7 px-2 text-[10px] font-bold text-slate-600">Cancel</button><button type="submit" disabled={statusSubmitting || (['FOR_COMPLIANCE', 'REJECTED'].includes(nextStatus) && !statusReason.trim())} className="h-7 rounded-md bg-blue-900 px-3 text-[10px] font-bold text-white disabled:opacity-50">{statusSubmitting ? 'Saving…' : 'Save status'}</button></div>
+                </form>
+            )}
             {statusError && <p role="alert" className="px-3 pb-2 text-[11px] text-red-700">{statusError}</p>}
             {isExpanded && (
                 <div className="border-t border-slate-200 px-3 py-2">
@@ -757,7 +809,7 @@ function ServiceCard({ service, referral, isAgency, canUpdateServiceStatus, serv
                                                 {req.is_required ? 'check_box' : 'check_box_outline_blank'}
                                             </span>
                                             <span className="flex-1 text-[11px] text-slate-600">{req.name}</span>
-                                            {canModify && (
+                                            {canModifyRequirements && (
                                                 <div className="hidden group-hover:flex items-center gap-1">
                                                     <button type="button" onClick={() => { setEditingId(req.id); setEditName(req.name); }} className="text-[10px] text-slate-400 hover:text-blue-600">
                                                         <span className="material-symbols-outlined text-[12px]">edit</span>
@@ -776,7 +828,7 @@ function ServiceCard({ service, referral, isAgency, canUpdateServiceStatus, serv
                         <p className="text-[11px] text-slate-400 italic">No requirements added yet</p>
                     )}
 
-                    {canModify && (
+                    {canModifyRequirements && (
                         <div className="mt-2">
                             {isAdding ? (
                                 <div className="flex items-center gap-1">
@@ -877,12 +929,13 @@ const REJECTION_REASONS = [
 export default function ReferralShow({ referral, caseIdentity: caseIdentityProp = null, serviceRequirements = [], overdueDays = 7, timeline = [], clientRequestHistory = [], clientRequestPermissions = {}, relatedReferrals = [] }) {
     const page = usePage();
     const { auth, roles, errors } = page.props;
-    const milestoneDefaults = useMemo(() => ({ title: '', description: '' }), [referral.id]);
+    const milestoneDefaults = useMemo(() => ({ title: '', description: '', service_id: '', occurred_at: '' }), [referral.id]);
     const fromOverdue = new URLSearchParams((page.url ?? '').split('?')[1] ?? '').get('from') === 'overdue';
     const isAgency = auth.user.role === roles.AGENCY;
     const isCaseManager = auth.user.role === roles.CASE_MANAGER;
     const isAdmin = auth.user.role === roles.ADMIN;
-    const canAddMilestone = isAgency && !['COMPLETED', 'PENDING'].includes(referral.status);
+    const canAddServiceMilestone = (isAgency || isCaseManager || isAdmin) && !['COMPLETED', 'REJECTED'].includes(referral.status);
+    const canAddGeneralMilestone = (isCaseManager || isAdmin) && !['COMPLETED', 'REJECTED'].includes(referral.status);
     const canUpdateStatus = isAgency;
 
     const caseFile = referral.case_file;
@@ -890,7 +943,7 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
     const receivingAgencyName = referral.agency?.name ?? 'the receiving agency';
     const isReceivingAgency = isAgency && auth.user.agcy_id && auth.user.agcy_id === referral.agcy_id;
     const canViewPresence = canShowReferralPresence(auth.user, referral, roles);
-    const showMilestoneAgencyWarning = canAddMilestone && !isReceivingAgency;
+    const showMilestoneAgencyWarning = canAddServiceMilestone && !isReceivingAgency;
     const refMilestones = referral.milestones || [];
     const latestMilestone = refMilestones.length > 0
       ? refMilestones.reduce((a, b) => new Date(a.created_at) > new Date(b.created_at) ? a : b)
@@ -1025,13 +1078,15 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
     const [replyToCommentId, setReplyToCommentId] = useState(null);
     const [postingComment, setPostingComment] = useState(false);
     const [showMilestoneModal, setShowMilestoneModal] = useState(false);
+    const [restoreService, setRestoreService] = useState(null);
+    const [restoreReason, setRestoreReason] = useState('');
     const [removeAttachment, setRemoveAttachment] = useState(null);
     const [selectedFile, setSelectedFile] = useState(null);
     const [uploadingDoc, setUploadingDoc] = useState(false);
     const [uploadError, setUploadError] = useState(null);
     const toast = useToast();
     const milestoneForm = useForm(milestoneDefaults);
-    const milestoneFields = useMemo(() => ['title', 'description'], []);
+    const milestoneFields = useMemo(() => ['title', 'description', 'service_id', 'occurred_at'], []);
     const milestoneDraft = useSessionDraft({ userId: auth.user?.id, formKey: 'referral-milestone-create', recordId: referral.id, data: milestoneForm.data, setData: milestoneForm.setData, defaults: milestoneDefaults, fields: milestoneFields });
 
     const replyToComment = replyToCommentId
@@ -1039,6 +1094,11 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
         : null;
 
 
+
+    function openMilestoneModal(serviceId = null) {
+        milestoneForm.setData('service_id', serviceId ?? '');
+        setShowMilestoneModal(true);
+    }
 
     function handleMilestoneModalSubmit(e) {
         e.preventDefault();
@@ -1201,7 +1261,8 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                                 </div>
                             )}
                             <div className="grid grid-cols-1 gap-y-1 sm:grid-cols-3 [&>div]:border-0">
-                                <InfoCell label="Status" value={<StatusBadge status={referral.status} />} />
+                                <InfoCell label="Service progress" value={timeline?.summary?.label ?? <StatusBadge status={referral.status} />} />
+                                {timeline?.summary?.total > 0 && <InfoCell label="Referral workflow status" value={<StatusBadge status={referral.status} />} />}
                                 <InfoCell label="Receiving agency" value={referral.agency?.name ?? 'N/A'} />
                                 <InfoCell label="Linked case" value={
                                     <Link href={route('cases.show', referral.case_id)} className="text-blue-900 hover:underline">
@@ -1221,13 +1282,13 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                         <div className="space-y-3 px-5 pb-5">
                             {referral.services?.length > 0 ? (
                                 <div className="space-y-2">
-                                    {referral.services.map((service) => (
+                                    {referral.services.filter((service) => service.pivot?.removed_at == null).map((service) => (
                                         <ServiceCard
                                             key={service.id}
                                             service={service}
                                             referral={referral}
-                                            isAgency={isAgency}
                                             canUpdateServiceStatus={isReceivingAgency && canUpdateStatus}
+                                            canRemoveService={(isCaseManager || isAdmin) && !['COMPLETED', 'REJECTED'].includes(referral.status)}
                                             serviceRequirements={referral.service_requirements?.filter(r => r.service_id === service.id) ?? []}
                                         />
                                     ))}
@@ -1243,7 +1304,7 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                             {isReceivingAgency && !['COMPLETED', 'REJECTED'].includes(referral.status) && (
                                 <ServiceAddDropdown
                                     referralId={referral.id}
-                                    selectedIds={new Set((referral.services ?? []).map((s) => s.id))}
+                                    selectedIds={new Set((referral.services ?? []).filter((service) => service.pivot?.removed_at == null).map((s) => s.id))}
                                     serviceRequirements={serviceRequirements}
                                 />
                             )}
@@ -1361,21 +1422,7 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                         <section className="rounded-xl border border-[#dce3eb] bg-white shadow-[0_1px_3px_rgba(23,35,51,0.04)]">
                             <CardHeader title="Referral Timeline" />
                             <div className="px-5 pb-5">
-                                <UnifiedTimeline
-                                    items={timeline}
-                                    eventConfig={TIMELINE_EVENT_CONFIG}
-                                    footerActions={
-                                        canAddMilestone ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowMilestoneModal(true)}
-                                                className="mt-3 h-[34px] w-full rounded-md bg-[#233f82] px-3 text-[12px] font-bold text-white transition-colors hover:bg-[#172c63]"
-                                            >
-                                                + Add Milestone
-                                            </button>
-                                        ) : null
-                                    }
-                                />
+                                <BranchingTimeline timeline={timeline} canAddServiceMilestone={canAddServiceMilestone} canAddGeneralMilestone={canAddGeneralMilestone} canRestoreService={isCaseManager || isAdmin} onAddMilestone={openMilestoneModal} onRestoreService={setRestoreService} />
                             </div>
                         </section>
                     </div>
@@ -1780,7 +1827,7 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                         <div className="px-5 py-4 space-y-4">
                             <div>
                                 <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-600">New Status</label>
-                                {(referral.services ?? []).some((service) => (service.pivot?.status ?? 'ASSIGNED') !== 'COMPLETED') && <p className="mb-2 text-[11px] text-amber-700">Complete all assigned services before completing this referral.</p>}
+                                {(referral.services ?? []).filter((service) => service.pivot?.removed_at == null).some((service) => (service.pivot?.status ?? 'ASSIGNED') !== 'COMPLETED') && <p className="mb-2 text-[11px] text-amber-700">Complete all assigned services before completing this referral.</p>}
                                 <Select
                                     value={updateStatusValue}
                                     onChange={(e) => setUpdateStatusValue(e.target.value)}
@@ -1788,7 +1835,7 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                                 >
                                     <option value="PROCESSING">Processing</option>
                                     <option value="FOR_COMPLIANCE">For Compliance</option>
-                                    {!(referral.services ?? []).some((service) => (service.pivot?.status ?? 'ASSIGNED') !== 'COMPLETED') && <option value="COMPLETED">Completed</option>}
+                                    {!(referral.services ?? []).filter((service) => service.pivot?.removed_at == null).some((service) => (service.pivot?.status ?? 'ASSIGNED') !== 'COMPLETED') && <option value="COMPLETED">Completed</option>}
                                     <option value="REJECTED">Rejected</option>
                                 </Select>
                             </div>
@@ -1881,6 +1928,11 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                                     <InputError message={milestoneForm.errors.title} className="mt-2" />
                                 </div>
                                 <div>
+                                    <InputLabel htmlFor="milestone_occurred_at" value="Occurred at" />
+                                    <TextInput id="milestone_occurred_at" type="datetime-local" max={new Date().toISOString().slice(0, 16)} className="mt-1 block w-full" value={milestoneForm.data.occurred_at} onChange={(e) => milestoneForm.setData('occurred_at', e.target.value)} />
+                                    <InputError message={milestoneForm.errors.occurred_at} className="mt-2" />
+                                </div>
+                                <div>
                                     <InputLabel htmlFor="milestone_description" value="Description" />
                                     <textarea
                                         id="milestone_description"
@@ -1908,6 +1960,15 @@ export default function ReferralShow({ referral, caseIdentity: caseIdentityProp 
                     </div>
                 </div>
             )}
+            <ConfirmDialog
+                open={restoreService !== null}
+                title="Restore service?"
+                message={<span className="block text-left">Restore {restoreService?.service_name} to this referral?<label className="mt-3 block text-[11px] font-bold text-slate-600">Reason *<textarea aria-label="Restoration reason" value={restoreReason} onChange={(event) => setRestoreReason(event.target.value)} rows={3} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-normal" /></label></span>}
+                confirmLabel="Restore service"
+                disabled={!restoreReason.trim()}
+                onCancel={() => { setRestoreService(null); setRestoreReason(''); }}
+                onConfirm={() => router.post(route('referrals.services.add', referral.id), { service_id: restoreService.service_id, reason: restoreReason.trim() }, { preserveScroll: true, onSuccess: () => { setRestoreService(null); setRestoreReason(''); } })}
+            />
             <AuditLogModal
                 show={showAuditLog}
                 onClose={() => setShowAuditLog(false)}

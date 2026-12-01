@@ -627,9 +627,9 @@ class ReferralService
         })->toArray();
     }
 
-    public function addService(Referral $referral, string $serviceId, string $userId): Referral
+    public function addService(Referral $referral, string $serviceId, string $userId, ?string $reason = null): Referral
     {
-        return DB::transaction(function () use ($referral, $serviceId, $userId) {
+        return DB::transaction(function () use ($referral, $serviceId, $userId, $reason) {
             $referral = Referral::whereKey($referral->getKey())->lockForUpdate()->firstOrFail();
 
             if ($referral->status === 'COMPLETED') {
@@ -643,9 +643,24 @@ class ReferralService
                 ->where('agcy_id', $referral->agcy_id)
                 ->firstOrFail();
 
-            $alreadyAttached = $referral->services()->where('services.id', $service->id)->exists();
+            $existing = DB::table('referral_services')->where('referral_id', $referral->id)->where('service_id', $service->id)->lockForUpdate()->first();
+            $alreadyAttached = $existing !== null;
+            $restoring = $existing?->removed_at !== null;
+            if ($restoring) {
+                $actor = User::findOrFail($userId);
+                abort_unless(($actor->isAdmin() || $actor->isCaseManager()) && filled($reason), 403);
+            }
 
-            $referral->services()->syncWithoutDetaching([$service->id]);
+            if ($restoring) {
+                DB::table('referral_services')->where('referral_id', $referral->id)->where('service_id', $service->id)->update([
+                    'status' => 'PENDING', 'started_at' => null, 'completed_at' => null,
+                    'removed_at' => null, 'removed_by' => null, 'removal_reason' => null,
+                    'updated_by' => $userId, 'updated_at' => now(),
+                ]);
+                $alreadyAttached = false;
+            } else {
+                $referral->services()->syncWithoutDetaching([$service->id => ['status' => 'PENDING', 'updated_by' => $userId]]);
+            }
 
             // Copy global service requirements to per-referral requirements
             $this->copyServiceRequirements($referral, $service);
@@ -656,13 +671,15 @@ class ReferralService
                 $actorName = User::whereKey($userId)->value('name');
 
                 $milestone = Milestone::create([
-                    'title' => "Service assigned: {$service->name}",
-                    'description' => $actorName !== null ? "Added by {$actorName}" : null,
+                    'title' => ($restoring ? 'Service restored: ' : 'Service assigned: ').$service->name,
+                    'description' => $restoring ? $reason : ($actorName !== null ? "Added by {$actorName}" : null),
                     'refr_id' => $referral->id,
+                    'service_id' => $service->id,
+                    'occurred_at' => now(),
                     'user_id' => $userId,
                 ]);
 
-                $this->eventRecorder->milestoneAdded($referral, $milestone, $userId, ['service_id' => $service->id, 'service_name' => $service->name, 'service_status' => 'ASSIGNED']);
+                $this->eventRecorder->milestoneAdded($referral, $milestone, $userId, ['service_id' => $service->id, 'service_name' => $service->name, 'service_status' => 'PENDING']);
             }
 
             return $referral->load('services');
@@ -698,67 +715,93 @@ class ReferralService
         }
     }
 
-    public function updateServiceStatus(Referral $referral, string $serviceId, string $status, string $userId): Referral
+    public function updateServiceStatus(Referral $referral, string $serviceId, string $status, string $userId, string $expectedUpdatedAt, ?string $reason = null): Referral
     {
-        return DB::transaction(function () use ($referral, $serviceId, $status, $userId) {
+        return DB::transaction(function () use ($referral, $serviceId, $status, $userId, $expectedUpdatedAt, $reason) {
             $referral = Referral::whereKey($referral->getKey())->lockForUpdate()->firstOrFail();
             $actor = User::findOrFail($userId);
-            abort_unless($actor->isAgency() && $actor->is_active && $actor->agcy_id === $referral->agcy_id, 403);
+            abort_unless($actor->is_active && ($actor->isAdmin() || $actor->isCaseManager() || ($actor->isAgency() && $actor->agcy_id === $referral->agcy_id)), 403);
             if (! in_array($referral->status, ['PROCESSING', 'FOR_COMPLIANCE'], true)) {
                 throw new \InvalidArgumentException('Service status cannot change for this referral status.');
             }
             $service = Service::whereKey($serviceId)->where('agcy_id', $referral->agcy_id)->firstOrFail();
             $pivot = DB::table('referral_services')->where('referral_id', $referral->id)->where('service_id', $service->id)->lockForUpdate()->first();
-            if (! $pivot) {
+            if (! $pivot || $pivot->removed_at !== null) {
                 throw (new ModelNotFoundException)->setModel(Service::class, [$serviceId]);
+            }
+            if ($pivot->updated_at && ! now()->parse($expectedUpdatedAt)->equalTo(now()->parse($pivot->updated_at))) {
+                throw new \InvalidArgumentException('This service was updated by someone else. Refresh and try again.');
             }
             if ($pivot->status === $status) {
                 return $referral->load('services');
             }
-            if (! (($pivot->status === 'ASSIGNED' && $status === 'PROCESSING') || ($pivot->status === 'PROCESSING' && $status === 'COMPLETED'))) {
+            $allowed = [
+                'ASSIGNED' => ['PROCESSING', 'REJECTED'],
+                'PENDING' => ['PROCESSING', 'REJECTED'],
+                'PROCESSING' => ['FOR_COMPLIANCE', 'COMPLETED', 'REJECTED'],
+                'FOR_COMPLIANCE' => ['PROCESSING', 'COMPLETED', 'REJECTED'],
+                'COMPLETED' => [],
+                'REJECTED' => [],
+            ];
+            if (! in_array($status, $allowed[$pivot->status] ?? [], true)) {
                 throw new \InvalidArgumentException('Invalid service status transition.');
+            }
+            if (in_array($status, ['FOR_COMPLIANCE', 'REJECTED'], true) && blank($reason)) {
+                throw new \InvalidArgumentException('A reason is required for this service status.');
             }
             $now = now();
             DB::table('referral_services')->where('referral_id', $referral->id)->where('service_id', $service->id)->update([
                 'status' => $status,
-                'started_at' => $status === 'PROCESSING' ? $now : $pivot->started_at,
+                'started_at' => $status === 'PROCESSING' && ! $pivot->started_at ? $now : $pivot->started_at,
                 'completed_at' => $status === 'COMPLETED' ? $now : null,
                 'updated_by' => $userId,
                 'updated_at' => $now,
             ]);
-            $title = $status === 'PROCESSING' ? "Service processing: {$service->name}" : "Service completed: {$service->name}";
-            $milestone = Milestone::create(['title' => $title, 'description' => null, 'refr_id' => $referral->id, 'user_id' => $userId]);
+            $title = match ($status) {
+                'PROCESSING' => "Service processing: {$service->name}",
+                'COMPLETED' => "Service completed: {$service->name}",
+                'FOR_COMPLIANCE' => "Service needs compliance: {$service->name}",
+                'REJECTED' => "Service rejected: {$service->name}",
+            };
+            $milestone = Milestone::create([
+                'title' => $title, 'description' => $reason,
+                'refr_id' => $referral->id, 'service_id' => $service->id,
+                'occurred_at' => $now, 'user_id' => $userId,
+            ]);
             $this->eventRecorder->milestoneAdded($referral, $milestone, $userId, ['service_id' => $service->id, 'service_name' => $service->name, 'service_status' => $status]);
-            AuditLogger::log(AuditAction::UPDATE)->byId($userId)->forEntity($referral, $referral->agency?->name)->module(AuditModule::REFERRAL)->context(['service_id' => $service->id, 'status' => $pivot->status], ['service_id' => $service->id, 'status' => $status])->write();
+            AuditLogger::log(AuditAction::UPDATE)->byId($userId)->forEntity($referral, $referral->agency?->name)->module(AuditModule::REFERRAL)->context(['service_id' => $service->id, 'status' => $pivot->status], ['service_id' => $service->id, 'status' => $status, 'reason' => $reason])->write();
 
             return $referral->load('services');
         });
     }
 
-    public function removeService(Referral $referral, string $serviceId): Referral
+    public function removeService(Referral $referral, string $serviceId, string $userId, string $reason): Referral
     {
-        return DB::transaction(function () use ($referral, $serviceId) {
+        return DB::transaction(function () use ($referral, $serviceId, $userId, $reason) {
             $referral = Referral::whereKey($referral->getKey())->lockForUpdate()->firstOrFail();
-
+            $actor = User::findOrFail($userId);
+            abort_unless($actor->is_active && ($actor->isAdmin() || $actor->isCaseManager()) && filled($reason), 403);
             if ($referral->status === 'COMPLETED') {
                 throw new \InvalidArgumentException('Cannot modify services on a completed referral.');
             }
             if ($referral->status === 'REJECTED') {
                 throw new \InvalidArgumentException('Cannot modify services on a terminal referral.');
             }
-
             $pivot = DB::table('referral_services')->where('referral_id', $referral->id)->where('service_id', $serviceId)->lockForUpdate()->first();
-            if ($pivot?->status === 'COMPLETED') {
-                throw new \InvalidArgumentException('Cannot remove a completed service assignment.');
+            if (! $pivot || $pivot->removed_at !== null) {
+                throw (new ModelNotFoundException)->setModel(Service::class, [$serviceId]);
             }
-
-            // Delete per-referral requirements for this service
-            ReferralServiceRequirement::where('referral_id', $referral->id)
-                ->where('service_id', $serviceId)
-                ->delete();
-
-            $referral->services()->detach($serviceId);
-
+            DB::table('referral_services')->where('referral_id', $referral->id)->where('service_id', $serviceId)->update([
+                'removed_at' => now(), 'removed_by' => $userId, 'removal_reason' => $reason,
+                'updated_by' => $userId, 'updated_at' => now(),
+            ]);
+            $service = Service::findOrFail($serviceId);
+            $milestone = Milestone::create([
+                'title' => "Service removed: {$service->name}", 'description' => $reason,
+                'refr_id' => $referral->id, 'service_id' => $serviceId,
+                'occurred_at' => now(), 'user_id' => $userId,
+            ]);
+            $this->eventRecorder->milestoneAdded($referral, $milestone, $userId, ['service_id' => $serviceId, 'service_name' => $service->name, 'service_status' => 'REMOVED']);
             $this->syncRequiredServicesText($referral);
 
             return $referral->load('services');
@@ -772,14 +815,14 @@ class ReferralService
      */
     private function syncRequiredServicesText(Referral $referral): void
     {
-        $names = $referral->services()->orderBy('name')->pluck('name');
+        $names = $referral->services()->wherePivotNull('removed_at')->orderBy('name')->pluck('name');
         $referral->forceFill(['required_services' => $names->implode(', ')])->save();
     }
 
     public function addRequirement(Referral $referral, string $serviceId, array $data): ReferralServiceRequirement
     {
         // Verify the service is attached to this referral
-        if (! $referral->services()->where('service_id', $serviceId)->exists()) {
+        if (! $referral->services()->where('service_id', $serviceId)->wherePivotNull('removed_at')->exists()) {
             throw new \InvalidArgumentException('Service is not attached to this referral.');
         }
 
@@ -815,6 +858,10 @@ class ReferralService
 
     public function updateRequirement(Referral $referral, string $serviceId, string $requirementId, array $data): ReferralServiceRequirement
     {
+        if (! $referral->services()->where('services.id', $serviceId)->wherePivotNull('removed_at')->exists()) {
+            throw new \InvalidArgumentException('Service is not active on this referral.');
+        }
+
         $requirement = ReferralServiceRequirement::where('id', $requirementId)
             ->where('referral_id', $referral->id)
             ->where('service_id', $serviceId)
@@ -839,6 +886,10 @@ class ReferralService
 
     public function deleteRequirement(Referral $referral, string $serviceId, string $requirementId): void
     {
+        if (! $referral->services()->where('services.id', $serviceId)->wherePivotNull('removed_at')->exists()) {
+            throw new \InvalidArgumentException('Service is not active on this referral.');
+        }
+
         $requirement = ReferralServiceRequirement::where('id', $requirementId)
             ->where('referral_id', $referral->id)
             ->where('service_id', $serviceId)
@@ -888,7 +939,7 @@ class ReferralService
             $referral = Referral::whereKey($id)->lockForUpdate()->firstOrFail();
             $oldStatus = $referral->status;
 
-            if ($status === 'COMPLETED' && DB::table('referral_services')->where('referral_id', $referral->id)->where('status', '!=', 'COMPLETED')->lockForUpdate()->exists()) {
+            if ($status === 'COMPLETED' && DB::table('referral_services')->where('referral_id', $referral->id)->whereNull('removed_at')->where('status', '!=', 'COMPLETED')->lockForUpdate()->exists()) {
                 throw new \InvalidArgumentException('All assigned services must be completed first.');
             }
 
@@ -970,13 +1021,17 @@ class ReferralService
         return $referral;
     }
 
-    public function addMilestone(string $referralId, string $title, ?string $description, string $userId, ?array $requirements = null): Milestone
+    public function addMilestone(string $referralId, string $title, ?string $description, string $userId, ?array $requirements = null, ?string $serviceId = null, ?\DateTimeInterface $occurredAt = null): Milestone
     {
-        $milestone = DB::transaction(function () use ($referralId, $title, $description, $userId, $requirements) {
+        $milestone = DB::transaction(function () use ($referralId, $title, $description, $userId, $requirements, $serviceId, $occurredAt) {
             $referral = Referral::whereKey($referralId)->lockForUpdate()->firstOrFail();
 
             if ($referral->status === 'COMPLETED') {
                 throw new \InvalidArgumentException('Cannot add milestones to a completed referral.');
+            }
+
+            if ($serviceId !== null && ! $referral->services()->where('services.id', $serviceId)->wherePivotNull('removed_at')->exists()) {
+                throw new \InvalidArgumentException('Service is not active on this referral.');
             }
 
             $milestone = Milestone::create([
@@ -984,10 +1039,17 @@ class ReferralService
                 'description' => $description,
                 'requirements' => $requirements,
                 'refr_id' => $referralId,
+                'service_id' => $serviceId,
+                'occurred_at' => $occurredAt ?? now(),
                 'user_id' => $userId,
             ]);
 
-            $this->eventRecorder->milestoneAdded($referral, $milestone, $userId);
+            $service = $serviceId ? Service::find($serviceId) : null;
+            $this->eventRecorder->milestoneAdded($referral, $milestone, $userId, $service ? [
+                'service_id' => $service->id,
+                'service_name' => $service->name,
+                'service_status' => $referral->services()->where('services.id', $service->id)->first()?->pivot?->status,
+            ] : []);
 
             // Audit logging is handled by AuditObserver::created() — no manual log needed.
 
@@ -1195,7 +1257,7 @@ class ReferralService
                 'case_number' => $referral->caseFile?->case_number,
                 'client_name' => trim(($referral->caseFile?->first_name ?? '').' '.($referral->caseFile?->last_name ?? '')) ?: 'N/A',
                 'required_services' => $referral->relationLoaded('services')
-                    ? $referral->services->pluck('name')->implode(', ')
+                    ? $referral->services->whereNull('pivot.removed_at')->pluck('name')->implode(', ')
                     : $referral->required_services,
                 'status' => $referral->status,
                 'agency_name' => $referral->agency?->name ?? 'N/A',
@@ -1401,7 +1463,7 @@ class ReferralService
             'type' => 'referral_sent',
             'title' => 'Referral sent to '.($referral->agency?->name ?? 'agency'),
             'description' => $referral->relationLoaded('services')
-                ? $referral->services->pluck('name')->implode(', ')
+                ? $referral->services->whereNull('pivot.removed_at')->pluck('name')->implode(', ')
                 : '',
             'timestamp' => $referral->created_at->toISOString(),
             'actor' => $createLog?->user?->name ?? $referral->caseFile?->user?->name ?? 'System',
@@ -1454,9 +1516,10 @@ class ReferralService
                 'type' => 'milestone',
                 'title' => $ms->title,
                 'description' => $ms->description ?? '',
-                'timestamp' => $ms->created_at->toISOString(),
+                'timestamp' => ($ms->occurred_at ?? $ms->created_at)->toISOString(),
                 'actor' => $ms->user?->name ?? 'System',
                 ...($milestoneServiceMeta[$ms->id] ?? []),
+                'service_id' => $ms->service_id,
             ]);
         }
 
@@ -1506,7 +1569,46 @@ class ReferralService
             }
         }
 
-        return $events->sortBy('timestamp')->values()->toArray();
+        return $events->sortBy('timestamp')->values()->all();
+    }
+
+    public function getReferralBranchTimeline(Referral $referral): array
+    {
+        $timeline = collect($this->getReferralTimeline($referral));
+        $activeServices = $referral->services->filter(fn ($service) => $service->pivot->removed_at === null);
+        $removedServices = $referral->services->filter(fn ($service) => $service->pivot->removed_at !== null);
+
+        return [
+            'summary' => $this->serviceProgressSummary($activeServices),
+            'shared' => $timeline->whereNull('service_id')->values()->all(),
+            'branches' => $activeServices->concat($removedServices)->map(fn ($service) => [
+                'service_id' => $service->id,
+                'service_name' => $service->name,
+                'status' => $service->pivot->removed_at ? 'REMOVED' : $service->pivot->status,
+                'updated_at' => $service->pivot->updated_at?->toISOString(),
+                'removal_reason' => $service->pivot->removal_reason,
+                'events' => $timeline->where('service_id', $service->id)->values()->all(),
+            ])->values()->all(),
+        ];
+    }
+
+    private function serviceProgressSummary($services): array
+    {
+        $counts = $services->countBy(fn ($service) => $service->pivot->status);
+        $total = $services->count();
+        $active = ($counts['PENDING'] ?? 0) + ($counts['PROCESSING'] ?? 0) + ($counts['FOR_COMPLIANCE'] ?? 0);
+        $completed = $counts['COMPLETED'] ?? 0;
+        $rejected = $counts['REJECTED'] ?? 0;
+        $label = match (true) {
+            $total === 0 => 'No services assigned',
+            $completed === $total => 'Completed',
+            $rejected === $total => 'Unable to provide services',
+            $active === 0 && $completed > 0 && $rejected > 0 => 'Partially completed',
+            $active === $total && ($counts['PENDING'] ?? 0) === $total => 'Pending',
+            default => 'In progress',
+        };
+
+        return compact('label', 'active', 'completed', 'rejected', 'total');
     }
 
     /**

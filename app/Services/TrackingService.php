@@ -277,7 +277,11 @@ class TrackingService
                         'tracker_number' => $case->tracker_number,
                         'referral' => $ref->id,
                     ]),
-                'services' => $ref->services->pluck('name')->toArray(),
+                'services' => $ref->services->whereNull('pivot.removed_at')->map(fn ($service) => [
+                    'id' => $service->id,
+                    'name' => $service->name,
+                    'status' => $service->pivot->removed_at ? 'REMOVED' : $service->pivot->status,
+                ])->values()->all(),
             ] + ($forOfwPortal
                 ? ['openRequest' => $this->openRequestPayload($case, $ref, $openRequestsByReferral->get($ref->id))]
                 : []);
@@ -354,7 +358,7 @@ class TrackingService
                 'clientName' => $client ? "{$client->first_name} {$client->last_name}" : 'Unknown',
                 'clientType' => ($client?->client_type ?? 'OFW') === 'OFW' ? 'Overseas Filipino Worker' : 'Next of Kin',
                 'categories' => $this->categoryPresentation($case),
-                'service' => $referrals->first()?->services->pluck('name')->implode(', ') ?? '',
+                'service' => $referrals->first()?->services->whereNull('pivot.removed_at')->pluck('name')->implode(', ') ?? '',
                 'milestone' => '',
                 'status' => $this->caseStatusKey($case->status),
                 'rejectionReason' => $case->status === 'REJECTED' ? $case->deletion_reason : null,
@@ -491,7 +495,7 @@ class TrackingService
             'COMPLETED' => 'The agency has finished its part of the referral workflow.',
             'REJECTED' => 'This referral was not accepted for processing.',
             default => $referral->relationLoaded('services') && $referral->services->isNotEmpty()
-                ? 'Requested services: '.$referral->services->pluck('name')->implode(', ')
+                ? 'Requested services: '.$referral->services->whereNull('pivot.removed_at')->pluck('name')->implode(', ')
                 : 'Your referral is waiting for the first milestone update.',
         };
         // Client-facing projection: actors are categorical, never staff names.
@@ -525,15 +529,16 @@ class TrackingService
         $timeline = $referral->milestones
             ->reject(fn (Milestone $milestone) => $milestone->client_request_id !== null)
             ->reject(fn (Milestone $milestone) => isset($milestoneEventIds[$milestone->id])
-                || isset($milestoneEventKeys[$milestone->title."\0".($milestone->description ?? '')."\0".$milestone->created_at->toISOString()]))
+                || isset($milestoneEventKeys[$milestone->title."\0".($milestone->description ?? '')."\0".($milestone->occurred_at ?? $milestone->created_at)->toISOString()]))
             ->map(fn (Milestone $milestone) => [
-                'date' => $milestone->created_at->toISOString(),
+                'date' => ($milestone->occurred_at ?? $milestone->created_at)->toISOString(),
                 'title' => $milestone->title,
                 'description' => $milestone->description ?? '',
                 'by' => $agencyName,
                 'actor' => $milestone->user?->role === 'AGENCY' ? 'Agency' : 'System',
                 'type' => 'milestone_added',
                 'actionUrl' => null,
+                'service_id' => $milestone->service_id,
             ]);
         foreach ($events->whereIn('type', [
             CaseEvent::TYPE_REFERRAL_SENT,
@@ -567,6 +572,9 @@ class TrackingService
                 'requestStatus' => $meta['request_status'] ?? null,
                 'actionUrl' => $url,
                 'actionLabel' => $url ? 'View request' : null,
+                'service_id' => $meta['service_id'] ?? null,
+                'service_name' => $meta['service_name'] ?? null,
+                'service_status' => $meta['service_status'] ?? null,
             ]);
         }
         $timeline = $timeline->sortBy('date')->values()->all();
@@ -587,8 +595,19 @@ class TrackingService
                 'agencyLogoUrl' => $referral->agency?->logo_url,
                 'status' => $referral->status,
                 'requiredServices' => $referral->relationLoaded('services') && $referral->services->isNotEmpty()
-                    ? $referral->services->pluck('name')->implode(', ')
+                    ? $referral->services->whereNull('pivot.removed_at')->pluck('name')->implode(', ')
                     : ($referral->required_services ?? ''),
+                'serviceBranches' => $referral->services->map(function ($service) use ($timeline) {
+                    $events = collect($timeline)->where('service_id', $service->id)->values()->all();
+
+                    return [
+                        'id' => $service->id,
+                        'name' => $service->name,
+                        'status' => $service->pivot->removed_at ? 'REMOVED' : $service->pivot->status,
+                        'removalReason' => $service->pivot->removal_reason,
+                        'milestones' => $events,
+                    ];
+                })->values()->all(),
                 'milestoneCount' => $referral->milestones->count(),
                 'latestUpdate' => $latestEvent
                     ? [
