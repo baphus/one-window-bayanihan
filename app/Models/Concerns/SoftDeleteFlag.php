@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Support\CascadeDeleteClock;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 trait SoftDeleteFlag
@@ -32,7 +33,9 @@ trait SoftDeleteFlag
             }
         }
 
-        $this->{$this->getDeletedAtColumn()} = $this->freshTimestamp();
+        $this->{$this->getDeletedAtColumn()} = CascadeDeleteClock::timestamp()
+            ?? $this->{$this->getDeletedAtColumn()}
+            ?? $this->freshTimestamp();
 
         $this->saveQuietly();
 

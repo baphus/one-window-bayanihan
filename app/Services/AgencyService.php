@@ -13,7 +13,7 @@ class AgencyService
 {
     public function prepareAdminData(array $data): array
     {
-        $contactFields = ['contact_address' => 'Address', 'contact_tel' => 'Tel', 'contact_email' => 'Email'];
+        $contactFields = ['contact_tel' => 'Tel', 'contact_email' => 'Email'];
         if (array_intersect(array_keys($contactFields), array_keys($data)) === []) {
             return $data;
         }

@@ -215,32 +215,37 @@ class PhilippineAddressService
 
         $result['region'] = $regionCode;
 
-        if (empty($address['province'])) {
-            return $result;
-        }
-
-        // Find province under this region by name
+        $provinces = $data['provincesByRegion'][$regionCode] ?? [];
         $provinceCode = null;
-        foreach ($data['provincesByRegion'][$regionCode] ?? [] as $province) {
-            if (strcasecmp(trim($province['name']), trim($address['province'])) === 0) {
-                $provinceCode = $province['code'];
-                break;
+
+        if ($provinces !== []) {
+            if (empty($address['province'])) {
+                return $result;
             }
-        }
 
-        if (! $provinceCode) {
-            return $result;
-        }
+            foreach ($provinces as $province) {
+                if (strcasecmp(trim($province['name']), trim($address['province'])) === 0) {
+                    $provinceCode = $province['code'];
+                    break;
+                }
+            }
 
-        $result['province'] = $provinceCode;
+            if (! $provinceCode) {
+                return $result;
+            }
+
+            $result['province'] = $provinceCode;
+        }
 
         if (empty($address['city_municipality'])) {
             return $result;
         }
 
-        // Find city/municipality under this province by name
+        $cities = $provinceCode
+            ? ($data['citiesByProvince'][$provinceCode] ?? [])
+            : ($data['citiesByRegion'][$regionCode] ?? []);
         $cityCode = null;
-        foreach ($data['citiesByProvince'][$provinceCode] ?? [] as $city) {
+        foreach ($cities as $city) {
             if (strcasecmp(trim($city['name']), trim($address['city_municipality'])) === 0) {
                 $cityCode = $city['code'];
                 break;
