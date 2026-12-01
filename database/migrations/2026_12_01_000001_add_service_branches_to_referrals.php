@@ -31,8 +31,20 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Forward-only once deployed: branch ownership and removal history cannot
-        // be represented by the previous schema without losing case history.
-        throw new RuntimeException('Service branch migration is forward-only.');
+        DB::statement('ALTER TABLE referral_services DROP CONSTRAINT IF EXISTS referral_services_status_check');
+        DB::statement("UPDATE referral_services SET status = 'ASSIGNED' WHERE status = 'PENDING'");
+        DB::statement("UPDATE referral_services SET status = 'PROCESSING' WHERE status IN ('FOR_COMPLIANCE', 'REJECTED')");
+        DB::statement("ALTER TABLE referral_services ADD CONSTRAINT referral_services_status_check CHECK (status IN ('ASSIGNED', 'PROCESSING', 'COMPLETED'))");
+
+        Schema::table('milestones', function (Blueprint $table) {
+            $table->dropIndex(['refr_id', 'service_id', 'occurred_at']);
+            $table->dropConstrainedForeignId('service_id');
+            $table->dropColumn('occurred_at');
+        });
+
+        Schema::table('referral_services', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('removed_by');
+            $table->dropColumn(['removed_at', 'removal_reason']);
+        });
     }
 };
