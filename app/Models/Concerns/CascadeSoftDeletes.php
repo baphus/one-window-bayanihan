@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Support\CascadeDeleteClock;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
@@ -51,14 +52,19 @@ trait CascadeSoftDeletes
                 return;
             }
 
-            // Soft-delete cascade. Only live children are stamped: a child that
-            // was already trashed keeps its own deleted_at/deleted_by, which is
-            // what lets the restoring hook tell the two apart later.
-            foreach ($model->getCascadeSoftDeleteRelations() as $relation) {
-                $model->{$relation}()->chunkById(
-                    self::CASCADE_CHUNK_SIZE,
-                    fn ($children) => $children->each->delete(),
-                );
+            // One stamp identifies every descendant deleted by this cascade,
+            // even when a large tree takes longer than the restore tolerance.
+            CascadeDeleteClock::begin();
+            $model->{$model->getDeletedAtColumn()} = CascadeDeleteClock::timestamp();
+            try {
+                foreach ($model->getCascadeSoftDeleteRelations() as $relation) {
+                    $model->{$relation}()->chunkById(
+                        self::CASCADE_CHUNK_SIZE,
+                        fn ($children) => $children->each->delete(),
+                    );
+                }
+            } finally {
+                CascadeDeleteClock::end();
             }
         });
 
