@@ -253,11 +253,9 @@ class ReferralController extends Controller
                 ->with('error', 'Cannot add milestones to a completed referral.');
         }
 
-        if ($request->user()->isAgency() && ! $request->filled('service_id')) {
-            return redirect()->back()->with('error', 'Agency milestones must belong to a service.');
-        }
-
-        // Agencies may only add milestones after accepting the referral.
+        // Agencies write inside their own lane. A general agency update stays on
+        // the agency trunk; only case managers and admins write the shared
+        // referral trunk that other agencies also read.
         if ($request->user()->role === UserRole::AGENCY->value && ! in_array($referral->status, ['PROCESSING', 'FOR_COMPLIANCE', 'COMPLETED'], true)) {
             return redirect()
                 ->back()
@@ -536,6 +534,8 @@ class ReferralController extends Controller
                 $request->user()->id,
                 $request->validated('updated_at'),
                 $request->validated('reason'),
+                $request->validated('title'),
+                $request->date('occurred_at'),
             );
 
             return redirect()->back()->with('success', 'Service status updated.');
