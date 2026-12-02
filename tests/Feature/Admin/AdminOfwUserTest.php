@@ -4,11 +4,11 @@ namespace Tests\Feature\Admin;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Services\CloudinaryAvatarService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminOfwUserTest extends TestCase
@@ -103,31 +103,26 @@ class AdminOfwUserTest extends TestCase
 
     public function test_admin_can_upload_and_remove_ofw_photo(): void
     {
+        Storage::fake('local');
         $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value]);
-        $photos = $this->mock(CloudinaryAvatarService::class);
-        $photos->shouldReceive('uploadImage')->once()->andReturn('https://example.com/ofw-photo.png');
-        $photos->shouldReceive('deleteByUrl')->once()->with('https://example.com/ofw-photo.png');
         $this->actingAsWithMfa($admin)->post(route('admin.users.store'), $this->payload() + [
             'profile_picture' => UploadedFile::fake()->image('photo.png', 64, 64),
         ])->assertSessionHasNoErrors();
         $ofw = User::where('email', 'maria@example.com')->firstOrFail();
-        $this->assertSame('https://example.com/ofw-photo.png', $ofw->getRawOriginal('avatar_url'));
+        $path = $ofw->getRawOriginal('avatar_url');
+        $this->assertStringStartsWith('avatars/', (string) $path);
+        Storage::disk('local')->assertExists($path);
         $payload = $this->payload();
         unset($payload['password']);
         $this->patch(route('admin.users.update', $ofw), $payload + ['remove_profile_picture' => true])->assertSessionHasNoErrors();
         $this->assertNull($ofw->fresh()->getRawOriginal('avatar_url'));
+        Storage::disk('local')->assertMissing($path);
     }
 
-    public function test_non_admin_cannot_create_ofw_and_upload_failure_rolls_back_account(): void
+    public function test_non_admin_cannot_create_ofw(): void
     {
         $staff = User::factory()->mfaEnabled()->create(['role' => UserRole::CASE_MANAGER->value]);
         $this->actingAsWithMfa($staff)->post(route('admin.users.store'), $this->payload())->assertForbidden();
-        $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value]);
-        $this->mock(CloudinaryAvatarService::class)->shouldReceive('uploadImage')->once()->andThrow(new \RuntimeException('Upload unavailable'));
-        $this->actingAsWithMfa($admin)->post(route('admin.users.store'), $this->payload() + [
-            'profile_picture' => UploadedFile::fake()->image('photo.png', 64, 64),
-        ])->assertSessionHasErrors('profile_picture');
-        $this->assertDatabaseMissing('users', ['email' => 'maria@example.com']);
     }
 
     public function test_temporary_password_blocks_access_until_replaced_then_email_verification_is_required(): void

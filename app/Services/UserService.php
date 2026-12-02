@@ -654,16 +654,23 @@ class UserService
             return;
         }
 
-        try {
-            if ($file = $data['profile_picture'] ?? null) {
-                $user->avatar_url = app(CloudinaryAvatarService::class)->uploadImage($file, 'avatars', 'user-'.$user->id);
-            } elseif ($data['remove_profile_picture'] ?? false) {
-                app(CloudinaryAvatarService::class)->deleteByUrl($user->getRawOriginal('avatar_url'));
-                $user->avatar_url = null;
+        if ($file = $data['profile_picture'] ?? null) {
+            $stored = app(StorageService::class)->store($file, 'avatars');
+
+            if (! $stored->success) {
+                throw ValidationException::withMessages([
+                    'profile_picture' => $stored->error ?? 'The image could not be saved. Please try again.',
+                ]);
             }
-        } catch (\Throwable $e) {
-            report($e);
-            throw ValidationException::withMessages(['profile_picture' => 'The image could not be saved. Please try again.']);
+
+            $user->avatar_url = $stored->path;
+        } elseif ($data['remove_profile_picture'] ?? false) {
+            $oldAvatar = $user->getRawOriginal('avatar_url');
+            if ($oldAvatar && ! str_starts_with($oldAvatar, 'http://') && ! str_starts_with($oldAvatar, 'https://')) {
+                app(StorageService::class)->delete($oldAvatar);
+            }
+
+            $user->avatar_url = null;
         }
     }
 

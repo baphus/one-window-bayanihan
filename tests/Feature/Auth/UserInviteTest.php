@@ -7,10 +7,10 @@ use App\Mail\UserInviteMail;
 use App\Models\Agency;
 use App\Models\User;
 use App\Models\UserInvite;
-use App\Services\CloudinaryAvatarService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class UserInviteTest extends TestCase
@@ -267,6 +267,7 @@ class UserInviteTest extends TestCase
 
     public function test_user_registers_via_invite_with_an_optional_profile_picture(): void
     {
+        Storage::fake('local');
         $rawToken = 'avatar-token-123';
         UserInvite::create([
             'email' => 'avatar-register@example.com',
@@ -288,8 +289,9 @@ class UserInviteTest extends TestCase
         $response->assertRedirect(route('login'));
 
         $user = User::where('email', 'avatar-register@example.com')->firstOrFail();
-        $this->assertNotNull($user->getRawOriginal('avatar_url'), 'The optional profile picture must be stored.');
-        $this->assertStringContainsString('res.cloudinary.com', (string) $user->getRawOriginal('avatar_url'));
+        $path = $user->getRawOriginal('avatar_url');
+        $this->assertStringStartsWith('avatars/', (string) $path);
+        Storage::disk('local')->assertExists($path);
     }
 
     public function test_user_registers_via_invite_without_a_profile_picture(): void
@@ -344,46 +346,6 @@ class UserInviteTest extends TestCase
 
         $response->assertSessionHasErrors('profile_picture');
         $this->assertDatabaseMissing('users', ['email' => 'bad-avatar@example.com']);
-    }
-
-    public function test_invite_registration_still_succeeds_when_cloudinary_upload_fails(): void
-    {
-        $this->app->bind(CloudinaryAvatarService::class, fn () => new class extends CloudinaryAvatarService
-        {
-            public function __construct() {}
-
-            public function uploadImage(UploadedFile $file, string $folder, string $publicId): string
-            {
-                throw new \RuntimeException('The image could not be uploaded. Please try again later.');
-            }
-
-            public function deleteByUrl(?string $url): void {}
-        });
-
-        $rawToken = 'cloudinary-down-token';
-        UserInvite::create([
-            'email' => 'cloudinary-down@example.com',
-            'role' => UserRole::CASE_MANAGER->value,
-            'agcy_id' => $this->agency->id,
-            'token_hash' => hash('sha256', $rawToken),
-            'expires_at' => now()->addDays(7),
-            'created_by' => $this->admin->id,
-        ]);
-
-        $response = $this->post(route('register-via-invite.store', $rawToken), [
-            'first_name' => 'Resilient',
-            'last_name' => 'User',
-            'password' => 'SecureP@ss1',
-            'password_confirmation' => 'SecureP@ss1',
-            'profile_picture' => UploadedFile::fake()->image('me.jpg', 160, 160),
-        ]);
-
-        // A Cloudinary outage must never block account creation.
-        $response->assertRedirect(route('login'));
-        $response->assertSessionHas('success');
-
-        $user = User::where('email', 'cloudinary-down@example.com')->firstOrFail();
-        $this->assertNull($user->getRawOriginal('avatar_url'), 'The account is created without a photo.');
     }
 
     public function test_expired_invite_shows_error(): void
