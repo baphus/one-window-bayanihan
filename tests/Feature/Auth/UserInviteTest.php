@@ -267,7 +267,8 @@ class UserInviteTest extends TestCase
 
     public function test_user_registers_via_invite_with_an_optional_profile_picture(): void
     {
-        Storage::fake('local');
+        config(['filesystems.default' => 'object-storage']);
+        Storage::fake('object-storage');
         $rawToken = 'avatar-token-123';
         UserInvite::create([
             'email' => 'avatar-register@example.com',
@@ -291,7 +292,7 @@ class UserInviteTest extends TestCase
         $user = User::where('email', 'avatar-register@example.com')->firstOrFail();
         $path = $user->getRawOriginal('avatar_url');
         $this->assertStringStartsWith('avatars/', (string) $path);
-        Storage::disk('local')->assertExists($path);
+        Storage::disk('object-storage')->assertExists($path);
     }
 
     public function test_user_registers_via_invite_without_a_profile_picture(): void

@@ -35,7 +35,8 @@ class RegistrationTest extends TestCase
 
     public function test_registration_stores_profile_photo_on_local_disk(): void
     {
-        Storage::fake('local');
+        config(['filesystems.default' => 'object-storage']);
+        Storage::fake('object-storage');
         Mail::fake();
         $details = [
             'email' => 'avatar@example.test', 'password' => 'P@ssw0rd!',
@@ -50,7 +51,7 @@ class RegistrationTest extends TestCase
 
         $path = User::where('email', $details['email'])->firstOrFail()->getRawOriginal('avatar_url');
         $this->assertStringStartsWith('avatars/', (string) $path);
-        Storage::disk('local')->assertExists($path);
+        Storage::disk('object-storage')->assertExists($path);
     }
 
     public function test_registration_requires_identity_before_otp_and_creates_account_only_after_verification(): void

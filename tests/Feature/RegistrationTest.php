@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Mail\OtpMail;
 use App\Models\User;
-use App\Services\CloudinaryAvatarService;
 use App\Services\OtpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -78,7 +77,7 @@ class RegistrationTest extends TestCase
 
         $code = app(OtpService::class)->generate('ofw@example.test', 'register');
         $this->post(route('register.review.store'), ['otp' => $code])->assertRedirect(route('ofw.intake'));
-        $this->assertStringContainsString('/avatars/user-', User::where('email', 'ofw@example.test')->sole()->avatar_url);
+        $this->assertStringStartsWith('avatars/', (string) User::where('email', 'ofw@example.test')->sole()->getRawOriginal('avatar_url'));
         $this->assertFalse(Cache::has($key));
     }
 
@@ -95,17 +94,7 @@ class RegistrationTest extends TestCase
         $this->post(route('register.store'), $this->credentials() + [
             'profile_picture' => UploadedFile::fake()->image('face.png', 100, 100),
         ])->assertRedirect(route('register.review'));
-        $this->app->bind(CloudinaryAvatarService::class, fn () => new class extends CloudinaryAvatarService
-        {
-            public function __construct() {}
-
-            public function validateImageFile(UploadedFile $file): void {}
-
-            public function uploadImage(UploadedFile $file, string $folder, string $publicId): string
-            {
-                throw new \RuntimeException('Provider secret must not be shown');
-            }
-        });
+        config(['filesystems.default' => 'missing-storage-disk']);
         $code = app(OtpService::class)->generate('ofw@example.test', 'register');
         $this->post(route('register.review.store'), ['otp' => $code])->assertSessionHasErrors('registration');
         $this->assertDatabaseMissing('users', ['email' => 'ofw@example.test']);

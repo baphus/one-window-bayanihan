@@ -107,7 +107,8 @@ class AdminOfwUserTest extends TestCase
 
     public function test_admin_can_upload_and_remove_ofw_photo(): void
     {
-        Storage::fake('local');
+        config(['filesystems.default' => 'object-storage']);
+        Storage::fake('object-storage');
         $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value]);
         $this->actingAsWithMfa($admin)->post(route('admin.users.store'), $this->payload() + [
             'profile_picture' => UploadedFile::fake()->image('photo.png', 64, 64),
@@ -115,12 +116,12 @@ class AdminOfwUserTest extends TestCase
         $ofw = User::where('email', 'maria@example.com')->firstOrFail();
         $path = $ofw->getRawOriginal('avatar_url');
         $this->assertStringStartsWith('avatars/', (string) $path);
-        Storage::disk('local')->assertExists($path);
+        Storage::disk('object-storage')->assertExists($path);
         $payload = $this->payload();
         unset($payload['password']);
         $this->patch(route('admin.users.update', $ofw), $payload + ['remove_profile_picture' => true])->assertSessionHasNoErrors();
         $this->assertNull($ofw->fresh()->getRawOriginal('avatar_url'));
-        Storage::disk('local')->assertMissing($path);
+        Storage::disk('object-storage')->assertMissing($path);
     }
 
     public function test_non_admin_cannot_create_ofw(): void
