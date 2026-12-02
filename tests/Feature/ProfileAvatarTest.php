@@ -4,10 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Services\CloudinaryAvatarService;
-use Cloudinary\Api\Exception\AuthorizationRequired;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -15,10 +14,6 @@ use Tests\TestCase;
  * Profile picture upload/removal for the two self-service profile pages:
  *  - POST/DELETE profile/avatar (staff)             → ProfileController
  *  - POST/DELETE my-cases/profile/avatar (OFW)      → OfwProfileController
- *
- * tests/TestCase binds a CloudinaryAvatarService double that returns a fake
- * secure_url, so the happy paths need no network. Failure paths rebind a
- * throwing double, mirroring CloudinaryFailureHandlingTest.
  */
 class ProfileAvatarTest extends TestCase
 {
@@ -29,6 +24,8 @@ class ProfileAvatarTest extends TestCase
     #[Test]
     public function staff_can_upload_a_profile_picture(): void
     {
+        config(['filesystems.default' => 'object-storage']);
+        Storage::fake('object-storage');
         $staff = User::factory()->create(['role' => UserRole::CASE_MANAGER->value]);
 
         $response = $this->actingAsWithMfa($staff)->post(route('profile.avatar.store'), [
@@ -38,18 +35,20 @@ class ProfileAvatarTest extends TestCase
         $response->assertRedirect(route('profile.edit'));
         $response->assertSessionHas('success', 'Profile picture updated successfully.');
 
-        $staff->refresh();
-        $this->assertNotNull($staff->getRawOriginal('avatar_url'));
-        $this->assertStringContainsString('res.cloudinary.com', (string) $staff->getRawOriginal('avatar_url'));
+        $path = $staff->fresh()->getRawOriginal('avatar_url');
+        $this->assertStringStartsWith('avatars/', (string) $path);
+        Storage::disk('object-storage')->assertExists($path);
     }
 
     #[Test]
     public function staff_can_remove_their_profile_picture(): void
     {
-        $staff = User::factory()->create([
-            'role' => UserRole::ADMIN->value,
-            'avatar_url' => self::OLD_AVATAR,
-        ]);
+        config(['filesystems.default' => 'object-storage']);
+        Storage::fake('object-storage');
+        $staff = User::factory()->create(['role' => UserRole::ADMIN->value]);
+        $path = 'avatars/user-'.$staff->id.'.jpg';
+        $staff->forceFill(['avatar_url' => $path])->save();
+        Storage::disk('object-storage')->put($path, 'avatar');
 
         $response = $this->actingAsWithMfa($staff)->delete(route('profile.avatar.destroy'));
 
@@ -57,6 +56,7 @@ class ProfileAvatarTest extends TestCase
         $response->assertSessionHas('success', 'Profile picture removed.');
 
         $this->assertNull($staff->fresh()->getRawOriginal('avatar_url'));
+        Storage::disk('object-storage')->assertMissing($path);
     }
 
     #[Test]
@@ -86,32 +86,10 @@ class ProfileAvatarTest extends TestCase
     }
 
     #[Test]
-    public function staff_upload_redirects_gracefully_when_cloudinary_fails(): void
-    {
-        $this->bindAvatarServiceRejectingUploads();
-
-        $staff = User::factory()->create([
-            'role' => UserRole::ADMIN->value,
-            'avatar_url' => self::OLD_AVATAR,
-        ]);
-
-        $response = $this->actingAsWithMfa($staff)->post(route('profile.avatar.store'), [
-            'profile_picture' => UploadedFile::fake()->image('me.jpg', 160, 160),
-        ]);
-
-        $response->assertStatus(302);
-        $response->assertSessionHasErrors('profile_picture');
-
-        $this->assertSame(
-            self::OLD_AVATAR,
-            $staff->fresh()->getRawOriginal('avatar_url'),
-            'A failed upload must not clear the existing avatar.'
-        );
-    }
-
-    #[Test]
     public function ofw_can_upload_and_remove_a_profile_picture(): void
     {
+        config(['filesystems.default' => 'object-storage']);
+        Storage::fake('object-storage');
         $ofw = $this->makeOfw();
 
         $upload = $this->actingAsWithMfa($ofw)->post(route('ofw.profile.avatar.store'), [
@@ -121,14 +99,16 @@ class ProfileAvatarTest extends TestCase
         $upload->assertRedirect(route('ofw.profile.edit'));
         $upload->assertSessionHas('success', 'Profile picture updated successfully.');
 
-        $ofw->refresh();
-        $this->assertNotNull($ofw->getRawOriginal('avatar_url'));
+        $path = $ofw->fresh()->getRawOriginal('avatar_url');
+        $this->assertStringStartsWith('avatars/', (string) $path);
+        Storage::disk('object-storage')->assertExists($path);
 
         $remove = $this->actingAsWithMfa($ofw)->delete(route('ofw.profile.avatar.destroy'));
 
         $remove->assertRedirect(route('ofw.profile.edit'));
         $remove->assertSessionHas('success', 'Profile picture removed.');
         $this->assertNull($ofw->fresh()->getRawOriginal('avatar_url'));
+        Storage::disk('object-storage')->assertMissing($path);
     }
 
     #[Test]
@@ -156,24 +136,5 @@ class ProfileAvatarTest extends TestCase
     private function makeOfw(): User
     {
         return User::factory()->create(['role' => UserRole::OFW->value]);
-    }
-
-    /**
-     * Rebind the avatar service to a double whose uploadImage() raises the same
-     * Cloudinary exception type the real service surfaces upstream.
-     */
-    private function bindAvatarServiceRejectingUploads(): void
-    {
-        $this->app->bind(CloudinaryAvatarService::class, fn () => new class extends CloudinaryAvatarService
-        {
-            public function __construct() {}
-
-            public function uploadImage(UploadedFile $file, string $folder, string $publicId): string
-            {
-                throw new AuthorizationRequired('Invalid api_key 158513922971517');
-            }
-
-            public function deleteByUrl(?string $url): void {}
-        });
     }
 }

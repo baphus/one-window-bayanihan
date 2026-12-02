@@ -12,6 +12,7 @@ use App\Services\CloudinaryAvatarService;
 use App\Services\MfaPolicyService;
 use App\Services\OnboardingService;
 use App\Services\ReferenceDataService;
+use App\Services\StorageService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -124,19 +125,15 @@ class ProfileController extends Controller
             return Redirect::route('profile.edit')->withErrors(['profile_picture' => 'Please choose a photo to upload.']);
         }
 
-        try {
-            $user->avatar_url = app(CloudinaryAvatarService::class)->uploadImage(
-                $file,
-                'avatars',
-                'user-'.$user->id,
-            );
-        } catch (\RuntimeException $e) {
-            return Redirect::route('profile.edit')->withErrors(['profile_picture' => $e->getMessage()]);
-        } catch (\Throwable $e) {
+        $stored = app(StorageService::class)->store($file, 'avatars');
+
+        if (! $stored->success) {
             return Redirect::route('profile.edit')->withErrors([
-                'profile_picture' => 'The image could not be uploaded. Please try again later.',
+                'profile_picture' => $stored->error ?? 'The image could not be uploaded. Please try again later.',
             ]);
         }
+
+        $user->avatar_url = $stored->path;
 
         $user->save();
 
@@ -150,12 +147,9 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        try {
-            app(CloudinaryAvatarService::class)->deleteByUrl($user->getRawOriginal('avatar_url'));
-        } catch (\Throwable $e) {
-            // deleteByUrl() is already best-effort; this covers anything that
-            // escapes it so a removal request never 500s.
-            report($e);
+        $oldAvatar = $user->getRawOriginal('avatar_url');
+        if ($oldAvatar && ! str_starts_with($oldAvatar, 'http://') && ! str_starts_with($oldAvatar, 'https://')) {
+            app(StorageService::class)->delete($oldAvatar);
         }
 
         $user->avatar_url = null;

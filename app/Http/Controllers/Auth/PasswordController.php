@@ -20,7 +20,7 @@ class PasswordController extends Controller
 {
     public function editTemporary(Request $request)
     {
-        abort_unless($request->user()->isOfw() && $request->user()->must_change_password, 403);
+        abort_unless($request->user()->must_change_password, 403);
 
         return Inertia::render('Auth/ChangeTemporaryPassword');
     }
@@ -32,7 +32,7 @@ class PasswordController extends Controller
     {
         $temporary = $request->routeIs('password.temporary.update');
         if ($temporary) {
-            abort_unless($request->user()->isOfw() && $request->user()->must_change_password, 403);
+            abort_unless($request->user()->must_change_password, 403);
         }
 
         $validated = $request->validate([

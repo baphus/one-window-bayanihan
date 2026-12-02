@@ -24,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -147,10 +148,13 @@ class AdminUserController extends Controller
     public function store(StoreAdminUserRequest $request)
     {
         $validated = $request->validated();
+        $validated['password'] = Str::password(16);
 
-        $this->users->createUser($validated, $request->user()->id);
+        $user = $this->users->createUser($validated, $request->user()->id);
 
-        return back()->with('success', 'User created successfully.');
+        return back()
+            ->with('success', 'User created successfully.')
+            ->with('temporary_password', $validated['password']);
     }
 
     public function invite(InviteAdminUserRequest $request)

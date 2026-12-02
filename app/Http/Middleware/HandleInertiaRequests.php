@@ -178,6 +178,7 @@ class HandleInertiaRequests extends Middleware
                 'info' => $request->session()->get('info'),
                 'status' => $request->session()->get('status'),
                 'mfa_recovery_codes_remaining' => $request->session()->get('mfa_recovery_codes_remaining'),
+                'temporary_password' => $request->session()->get('temporary_password'),
             ],
             'chatbot' => [
                 'enabled' => config('ai-chatbot.enabled', false),

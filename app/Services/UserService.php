@@ -39,6 +39,16 @@ class UserService
         private readonly ReferenceDataService $referenceData,
     ) {}
 
+    /**
+     * Create an account with a generated one-time password.
+     *
+     * The caller mints the temporary password (AdminUserController), stores it
+     * as `$data['password']`, and shows it to the admin exactly once because
+     * nothing here keeps the plaintext. Every account born here must replace
+     * that password before it can use the app.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function createUser(array $data, ?string $actorId = null): User
     {
         return DB::transaction(function () use ($data, $actorId) {
@@ -58,7 +68,7 @@ class UserService
                 'contact_number' => $data['contact_number'] ?? null,
                 'is_active' => true,
             ]);
-            $user->must_change_password = $user->isOfw();
+            $user->must_change_password = true;
             $user->auditActorId = $actorId;
             $user->save();
             if ($user->isOfw() && isset($data['profile_picture'])) {
@@ -654,16 +664,23 @@ class UserService
             return;
         }
 
-        try {
-            if ($file = $data['profile_picture'] ?? null) {
-                $user->avatar_url = app(CloudinaryAvatarService::class)->uploadImage($file, 'avatars', 'user-'.$user->id);
-            } elseif ($data['remove_profile_picture'] ?? false) {
-                app(CloudinaryAvatarService::class)->deleteByUrl($user->getRawOriginal('avatar_url'));
-                $user->avatar_url = null;
+        if ($file = $data['profile_picture'] ?? null) {
+            $stored = app(StorageService::class)->store($file, 'avatars');
+
+            if (! $stored->success) {
+                throw ValidationException::withMessages([
+                    'profile_picture' => $stored->error ?? 'The image could not be saved. Please try again.',
+                ]);
             }
-        } catch (\Throwable $e) {
-            report($e);
-            throw ValidationException::withMessages(['profile_picture' => 'The image could not be saved. Please try again.']);
+
+            $user->avatar_url = $stored->path;
+        } elseif ($data['remove_profile_picture'] ?? false) {
+            $oldAvatar = $user->getRawOriginal('avatar_url');
+            if ($oldAvatar && ! str_starts_with($oldAvatar, 'http://') && ! str_starts_with($oldAvatar, 'https://')) {
+                app(StorageService::class)->delete($oldAvatar);
+            }
+
+            $user->avatar_url = null;
         }
     }
 

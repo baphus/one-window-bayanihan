@@ -135,7 +135,7 @@ describe('case intake date bounds', () => {
         const { rerender } = render(<CaseIntakeForm form={form} mode="staff" onSubmit={vi.fn()} />);
         expect(document.getElementById('intake-date')).not.toHaveAttribute('max');
         const dobMax = new Date();
-        dobMax.setFullYear(dobMax.getFullYear() - 16);
+        dobMax.setFullYear(dobMax.getFullYear() - 10);
         const cutoff = `${dobMax.getFullYear()}-${String(dobMax.getMonth() + 1).padStart(2, '0')}-${String(dobMax.getDate()).padStart(2, '0')}`;
         const dobInput = document.getElementById('intake-dob');
         expect(dobInput.max).toBe(cutoff);

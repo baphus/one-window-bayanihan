@@ -7,8 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserInvite;
 use App\Services\AuditLogger;
-use App\Services\CloudinaryAvatarService;
 use App\Services\OnboardingService;
+use App\Services\StorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -101,18 +101,12 @@ class RegisterViaInviteController extends Controller
             // Set email_verified_at outside mass-assignment since it's not fillable
             $user->email_verified_at = now();
 
-            // Optional profile photo. Best-effort: a Cloudinary outage must not
-            // prevent registration — the user adds a photo later on their
-            // profile page. public_id is derived from the user id so a later
-            // replacement overwrites the same asset instead of orphaning it.
             if ($avatarFile) {
-                try {
-                    $user->avatar_url = app(CloudinaryAvatarService::class)->uploadImage(
-                        $avatarFile,
-                        'avatars',
-                        'user-'.$user->id,
-                    );
-                } catch (\Throwable $e) {
+                $stored = app(StorageService::class)->store($avatarFile, 'avatars');
+
+                if ($stored->success) {
+                    $user->avatar_url = $stored->path;
+                } else {
                     Log::warning('Avatar upload failed during invite registration; continuing without a photo.', [
                         'user_id' => $user->id,
                     ]);

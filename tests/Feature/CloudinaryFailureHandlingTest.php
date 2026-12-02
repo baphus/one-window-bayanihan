@@ -103,9 +103,9 @@ class CloudinaryFailureHandlingTest extends TestCase
     }
 
     #[Test]
-    public function user_avatar_upload_redirects_gracefully_when_cloudinary_fails_and_preserves_old_url(): void
+    public function user_avatar_upload_redirects_gracefully_when_storage_fails_and_preserves_old_url(): void
     {
-        $this->bindAvatarServiceRejectingUploads();
+        config(['filesystems.default' => 'missing-storage-disk']);
         $user = User::factory()->create(['role' => UserRole::ADMIN->value, 'avatar_url' => 'https://res.cloudinary.com/test-cloud/image/upload/v1750000000/avatars/old.jpg']);
 
         $response = $this->actingAsWithMfa($user)->post(route('profile.avatar.store'), [
@@ -114,7 +114,6 @@ class CloudinaryFailureHandlingTest extends TestCase
 
         $response->assertRedirect(route('profile.edit'))->assertSessionHasErrors('profile_picture');
         $this->assertSame('https://res.cloudinary.com/test-cloud/image/upload/v1750000000/avatars/old.jpg', $user->fresh()->getRawOriginal('avatar_url'));
-        $this->assertSame(0, $this->app->make(CloudinaryAvatarService::class)->deleteCalls);
     }
 
     #[Test]

@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\CloudinaryAvatarService;
 use App\Services\OtpService;
+use App\Services\StorageService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -155,9 +156,9 @@ class OfwRegistrationController extends Controller
             return back()->withErrors(['otp' => 'Invalid or expired code.']);
         }
 
-        $uploadedUrl = null;
+        $uploadedPath = null;
         try {
-            $user = DB::transaction(function () use ($credentials, $email, $photo, &$uploadedUrl) {
+            $user = DB::transaction(function () use ($credentials, $email, $photo, &$uploadedPath) {
                 $user = User::create([
                     'name' => User::composeName($credentials['first_name'], $credentials['middle_name'] ?? null, $credentials['last_name'], $credentials['suffix'] ?? null),
                     ...array_intersect_key($credentials, array_flip([
@@ -181,8 +182,13 @@ class OfwRegistrationController extends Controller
                             throw new \RuntimeException('Unable to stage profile photo.');
                         }
                         $file = new UploadedFile($path, 'profile.jpg', null, null, true);
-                        $uploadedUrl = app(CloudinaryAvatarService::class)->uploadImage($file, 'avatars', 'user-'.$user->id);
-                        $user->avatar_url = $uploadedUrl;
+                        $stored = app(StorageService::class)->store($file, 'avatars');
+                        if (! $stored->success) {
+                            throw new \RuntimeException($stored->error ?? 'Unable to save profile photo.');
+                        }
+
+                        $uploadedPath = $stored->path;
+                        $user->avatar_url = $uploadedPath;
                         $user->save();
                     } finally {
                         @unlink($path);
@@ -199,12 +205,8 @@ class OfwRegistrationController extends Controller
                 return $user;
             });
         } catch (Throwable $e) {
-            if ($uploadedUrl !== null) {
-                try {
-                    app(CloudinaryAvatarService::class)->deleteByUrl($uploadedUrl);
-                } catch (Throwable $cleanupError) {
-                    report($cleanupError);
-                }
+            if ($uploadedPath !== null) {
+                app(StorageService::class)->delete($uploadedPath);
             }
             report($e);
 

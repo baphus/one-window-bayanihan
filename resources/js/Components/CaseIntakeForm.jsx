@@ -253,7 +253,7 @@ export default function CaseIntakeForm({ form, mode = 'public', options = {}, on
     const [documentSizeErrors, setDocumentSizeErrors] = useState({});
     const [emailErrors, setEmailErrors] = useState({});
     const [dobTouched, setDobTouched] = useState(false);
-    const localDobError = dobTouched && data.date_of_birth && (data.date_of_birth > getMaximumBirthDate() || (data.intake_date && data.date_of_birth > data.intake_date)) ? 'Please enter a valid date of birth.' : '';
+    const localDobError = dobTouched && data.date_of_birth && (data.date_of_birth > getMaximumBirthDate(10) || (data.intake_date && data.date_of_birth > data.intake_date)) ? 'Please enter a valid date of birth.' : '';
     const dobError = errors.date_of_birth || localDobError;
     const [assistanceError, setAssistanceError] = useState(false);
 
@@ -417,7 +417,7 @@ export default function CaseIntakeForm({ form, mode = 'public', options = {}, on
                         </Select>
                     </Field>
                     <Field label="Date of birth" htmlFor="intake-dob" required error={errors.date_of_birth} hint={ageAtIntake !== null ? `Age at intake: ${ageAtIntake}` : 'Age is shown from the date of birth and intake date.'}>
-                        <input id="intake-dob" type="date" value={data.date_of_birth} onChange={(e) => { const value = e.target.value; e.target.setCustomValidity(value && (value > getMaximumBirthDate() || (data.intake_date && value > data.intake_date)) ? 'Please enter a valid date of birth.' : ''); setData('date_of_birth', value); setDobTouched(true); }} onBlur={() => setDobTouched(true)} onInvalid={(e) => { setDobTouched(true); e.currentTarget.setCustomValidity(e.currentTarget.value && (e.currentTarget.value > getMaximumBirthDate() || (data.intake_date && e.currentTarget.value > data.intake_date)) ? 'Please enter a valid date of birth.' : ''); }} aria-invalid={dobError ? 'true' : undefined} aria-describedby={dobError ? 'intake-dob-error' : undefined} className={`${INPUT} ${dobError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`} max={data.intake_date && data.intake_date < getMaximumBirthDate() ? data.intake_date : getMaximumBirthDate()} />
+                        <input id="intake-dob" type="date" value={data.date_of_birth} onChange={(e) => { const value = e.target.value; e.target.setCustomValidity(value && (value > getMaximumBirthDate(10) || (data.intake_date && value > data.intake_date)) ? 'Please enter a valid date of birth.' : ''); setData('date_of_birth', value); setDobTouched(true); }} onBlur={() => setDobTouched(true)} onInvalid={(e) => { setDobTouched(true); e.currentTarget.setCustomValidity(e.currentTarget.value && (e.currentTarget.value > getMaximumBirthDate(10) || (data.intake_date && e.currentTarget.value > data.intake_date)) ? 'Please enter a valid date of birth.' : ''); }} aria-invalid={dobError ? 'true' : undefined} aria-describedby={dobError ? 'intake-dob-error' : undefined} className={`${INPUT} ${dobError ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`} max={data.intake_date && data.intake_date < getMaximumBirthDate(10) ? data.intake_date : getMaximumBirthDate(10)} />
                         {errors.date_of_birth ? null : localDobError && <InputError id="intake-dob-error" message={localDobError} className="mt-1" />}
                     </Field>
                     <Field label="Sex" htmlFor="intake-sex" required error={errors.sex}>

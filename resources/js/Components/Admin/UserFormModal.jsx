@@ -8,6 +8,8 @@ import IdentityFields, { emptyIdentity } from '@/Components/IdentityFields';
 import AvatarPicker from '@/Components/AvatarPicker';
 import PasswordInput from '@/Components/PasswordInput';
 import useSessionDraft from '@/Hooks/useSessionDraft';
+import useClientValidation from '@/Hooks/useClientValidation';
+import { makeAdminUserSchema } from '@/Schemas/adminUserSchema';
 import DraftControls from '@/Components/DraftControls';
 import { useMemo } from 'react';
 
@@ -37,8 +39,6 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
   const defaults = useMemo(() => ({
     ...emptyIdentity(user),
     email: user?.email ?? '',
-    password: '',
-    password_confirmation: '',
     role: user?.role ?? (isNewUserViaSelectedAgency ? roles.AGENCY : roles.CASE_MANAGER),
     agcy_id: user?.agcy_id ?? (isNewUserViaSelectedAgency ? selectedAgencyId : ''),
     contact_number: user?.contact_number ?? '',
@@ -60,8 +60,35 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
   const isOfw = data.role === roles.OFW;
   const isCreateMode = !isEdit && !isNewUserViaSelectedAgency && (mode === 'create' || isOfw);
 
-  // Credentials stay out of the main profile payload until the admin submits
-  // them, so an admin password never lingers in the edit form's state.
+  // Client-side mirror of the server rules, so a stray `<`, `>` or `/` (or a
+  // DOB that would put the account under 10) is reported under the field
+  // before the request is sent. The invite flow posts only an email, so it is
+  // exempt from the identity rules.
+  const userSchema = useMemo(
+    () => makeAdminUserSchema({
+      requireDemographics: isOfw,
+      isStaff: !isOfw,
+    }),
+    [isOfw],
+  );
+  const identityValidationActive = isEdit || isCreateMode;
+  const { validateFields, validateField } = useClientValidation(userSchema, data, setError);
+  // Fields the modal actually renders for the role being edited. Only these can
+  // produce an inline error, so invite mode never reports a missing birth date.
+  const validateVisibleFields = () => validateFields([
+    ...(isEdit || isCreateMode
+      ? ['first_name', 'middle_name', 'last_name', 'suffix', 'date_of_birth', 'sex', 'contact_number']
+      : []),
+    'email',
+    ...(isEdit && !isOfw ? ['position', 'department', 'office_location', 'bio', 'mfa_change_reason'] : []),
+  ]);
+  const checkOnBlur = (field) => {
+    if (identityValidationActive || field === 'email') validateField(field);
+  };
+  const invalidClass = (field) => (errors[field] ? ' border-red-500 focus:border-red-500 focus:ring-red-500' : '');
+  const describedBy = (field, id) => (errors[field] ? id : undefined);
+
+  // Credentials stay out of the main profile payload until an admin resets a password.
   const emailForm = useForm({ admin_password: '', new_email: '' });
   const otpForm = useForm({ otp: '' });
   const passwordForm = useForm({ password: '', password_confirmation: '', current_password: '' });
@@ -213,13 +240,17 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
     if (!isEdit) {
       onBypass?.();
 
-      if (data.role === roles.AGENCY && !data.agcy_id) {
-        setError('agcy_id', 'Agency is required for Agency Focal users.');
+      // Invite mode posts only the address; create mode also submits identity
+      // and profile text, so both go through the client rules first.
+      if (!validateVisibleFields()) {
+        requestAnimationFrame(() => {
+          document.querySelector('[data-user-form] [aria-invalid="true"]')?.focus();
+        });
         return;
       }
 
-      if (isCreateMode && data.password !== data.password_confirmation) {
-        setError('password_confirmation', 'Passwords do not match.');
+      if (data.role === roles.AGENCY && !data.agcy_id) {
+        setError('agcy_id', 'Agency is required for Agency Focal users.');
         return;
       }
 
@@ -242,6 +273,13 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
           },
         });
       }
+      return;
+    }
+
+    if (!validateVisibleFields()) {
+      requestAnimationFrame(() => {
+        document.querySelector('[data-user-form] [aria-invalid="true"]')?.focus();
+      });
       return;
     }
 
@@ -278,16 +316,16 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                 : isNewUserViaSelectedAgency
                   ? 'Send an invitation to a new focal person for this agency.'
                   : isOfw
-                    ? 'Create the citizen account with a temporary password for manual handover outside the app.'
+                    ? 'Create the citizen account with a generated temporary password for manual handover outside the app.'
                     : isCreateMode
-                      ? 'Create a new user account directly with name and password.'
+                      ? 'Create a new user account directly with a generated temporary password.'
                       : 'Send an invitation email so the user can set up their own account.'}
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
         </div>
 
-        <form onSubmit={handleSubmit} className="px-6 py-5 space-y-6">
+        <form data-user-form onSubmit={handleSubmit} noValidate className="px-6 py-5 space-y-6">
           {/* Section: Invite / Account Information */}
           <fieldset className="space-y-4">
             <legend className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">
@@ -299,7 +337,7 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
               <div className="flex rounded-lg border border-slate-200 overflow-hidden text-sm font-medium">
                 <button
                   type="button"
-                  onClick={() => { setMode('invite'); clearErrors(); setData('password', ''); setData('password_confirmation', ''); }}
+                  onClick={() => { setMode('invite'); clearErrors(); }}
                   className={`flex-1 py-2 transition-colors ${mode === 'invite' ? 'bg-primary text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
                 >
                   Invite User
@@ -316,13 +354,13 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
 
             {!isEdit && isOfw && (
               <p className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800">
-                Citizen accounts are created directly with a temporary password. There is no invitation email.
+                Citizen accounts are created directly with a generated temporary password. There is no invitation email.
               </p>
             )}
 
             {/* Identity (edit or create mode) */}
             {(isEdit || isCreateMode) && (
-              <IdentityFields data={data} setData={setData} errors={errors} requireDemographics={isOfw} />
+              <IdentityFields data={data} setData={setData} errors={errors} requireDemographics={isOfw} onBlurField={checkOnBlur} />
             )}
 
             {/* Email — changing a citizen's address needs the admin OTP flow */}
@@ -464,10 +502,11 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                   type="email"
                   value={data.email}
                   onChange={(e) => { setData('email', e.target.value); clearErrors('email'); }}
+                  onBlur={() => checkOnBlur('email')}
                   onInvalid={(e) => { e.preventDefault(); setError('email', e.currentTarget.validity.valueMissing ? 'Email is required.' : 'Please provide a valid email address.'); e.currentTarget.focus(); }}
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? 'user-email-error' : undefined}
-                  className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
+                  className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm${invalidClass('email')}`}
                   placeholder="user@example.gov.ph"
                   required
                 />
@@ -475,35 +514,10 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
               </div>
             )}
 
-            {/* Password fields (create mode only) */}
             {isCreateMode && (
-              <>
-                <div>
-                  <PasswordInput
-                    id="user-create-password"
-                    label={<>{isOfw ? 'Temporary Password' : 'Password'} <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
-                    value={data.password}
-                    onChange={(value) => setData('password', value)}
-                    error={errors.password}
-                    autoComplete="new-password"
-                    required
-                    showStrengthMeter
-                    rules={passwordRules}
-                    confirmation={data.password_confirmation}
-                  />
-                  {isOfw && (
-                    <p className="mt-1 text-xs text-slate-500">Hand this password over manually outside the app. The citizen must replace it before using the app.</p>
-                  )}
-                </div>
-                <PasswordInput
-                  id="user-create-password-confirm"
-                  label={<>Confirm Password <><span aria-hidden="true" className="ml-1 text-red-600">*</span><span className="sr-only"> Required</span></></>}
-                  value={data.password_confirmation}
-                  onChange={(value) => setData('password_confirmation', value)}
-                  error={errors.password_confirmation}
-                  autoComplete="new-password"
-                  required
-                />              </>
+              <p className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800">
+                A secure temporary password will be generated and shown once after account creation. Give it to the user through an approved channel. They must change it before using the app.
+              </p>
             )}
 
             {/* Email Verified badge (edit only — display only) */}
@@ -687,12 +701,15 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                       <input
                         type="text"
                         value={data.mfa_change_reason}
-                        onChange={(e) => setData('mfa_change_reason', e.target.value)}
-                        className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
+                        onChange={(e) => { setData('mfa_change_reason', e.target.value); clearErrors('mfa_change_reason'); }}
+                        onBlur={() => checkOnBlur('mfa_change_reason')}
+                        aria-invalid={Boolean(errors.mfa_change_reason)}
+                        aria-describedby={describedBy('mfa_change_reason', 'mfa-change-reason-error')}
+                        className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm${invalidClass('mfa_change_reason')}`}
                         placeholder="e.g. Requested by the division head"
                         maxLength={500}
                       />
-                      <InputError message={errors.mfa_change_reason} className="mt-1" />
+                      <InputError id="mfa-change-reason-error" message={errors.mfa_change_reason} className="mt-1" />
                     </div>
                   )}
                 </>
@@ -738,12 +755,15 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
                   id="citizen-contact"
                   type="text"
                   value={data.contact_number}
-                  onChange={(e) => setData('contact_number', e.target.value)}
-                  className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
+                  onChange={(e) => { setData('contact_number', e.target.value); clearErrors('contact_number'); }}
+                  onBlur={() => checkOnBlur('contact_number')}
+                  aria-invalid={Boolean(errors.contact_number)}
+                  aria-describedby={describedBy('contact_number', 'citizen-contact-error')}
+                  className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm${invalidClass('contact_number')}`}
                   placeholder="e.g. 09171234567"
                   autoComplete="tel"
                 />
-                <InputError message={errors.contact_number} className="mt-1" />
+                <InputError id="citizen-contact-error" message={errors.contact_number} className="mt-1" />
               </div>
             </fieldset>
           )}
@@ -812,69 +832,89 @@ export default function UserFormModal({ user, agencies, onClose, onBypass, selec
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700">Occupation / Designation</label>
+                  <label htmlFor="staff-position" className="block text-sm font-medium text-slate-700">Occupation / Designation</label>
                   <input
+                    id="staff-position"
                     type="text"
                     value={data.position}
-                    onChange={(e) => setData('position', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
+                    onChange={(e) => { setData('position', e.target.value); clearErrors('position'); }}
+                    onBlur={() => checkOnBlur('position')}
+                    aria-invalid={Boolean(errors.position)}
+                    aria-describedby={describedBy('position', 'staff-position-error')}
+                    className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm${invalidClass('position')}`}
                     placeholder={data.role === roles.AGENCY ? 'e.g. Focal Person' : data.role === roles.CASE_MANAGER ? 'e.g. Case Manager II' : 'e.g. IT Administrator'}
                     maxLength={255}
                   />
-                  <InputError message={errors.position} className="mt-1" />
+                  <InputError id="staff-position-error" message={errors.position} className="mt-1" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700">Department / Division</label>
+                  <label htmlFor="staff-department" className="block text-sm font-medium text-slate-700">Department / Division</label>
                   <input
+                    id="staff-department"
                     type="text"
                     value={data.department}
-                    onChange={(e) => setData('department', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
+                    onChange={(e) => { setData('department', e.target.value); clearErrors('department'); }}
+                    onBlur={() => checkOnBlur('department')}
+                    aria-invalid={Boolean(errors.department)}
+                    aria-describedby={describedBy('department', 'staff-department-error')}
+                    className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm${invalidClass('department')}`}
                     placeholder={data.role === roles.AGENCY ? 'e.g. OFW Assistance Division' : 'e.g. Case Management Unit'}
                     maxLength={255}
                   />
-                  <InputError message={errors.department} className="mt-1" />
+                  <InputError id="staff-department-error" message={errors.department} className="mt-1" />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700">Contact Number</label>
+                  <label htmlFor="staff-contact" className="block text-sm font-medium text-slate-700">Contact Number</label>
                   <input
+                    id="staff-contact"
                     type="text"
                     value={data.contact_number}
-                    onChange={(e) => setData('contact_number', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
+                    onChange={(e) => { setData('contact_number', e.target.value); clearErrors('contact_number'); }}
+                    onBlur={() => checkOnBlur('contact_number')}
+                    aria-invalid={Boolean(errors.contact_number)}
+                    aria-describedby={describedBy('contact_number', 'staff-contact-error')}
+                    className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm${invalidClass('contact_number')}`}
                     placeholder="e.g. 09171234567"
                   />
-                  <InputError message={errors.contact_number} className="mt-1" />
+                  <InputError id="staff-contact-error" message={errors.contact_number} className="mt-1" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700">Office Location</label>
+                  <label htmlFor="staff-office" className="block text-sm font-medium text-slate-700">Office Location</label>
                   <input
+                    id="staff-office"
                     type="text"
                     value={data.office_location}
-                    onChange={(e) => setData('office_location', e.target.value)}
-                    className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm"
+                    onChange={(e) => { setData('office_location', e.target.value); clearErrors('office_location'); }}
+                    onBlur={() => checkOnBlur('office_location')}
+                    aria-invalid={Boolean(errors.office_location)}
+                    aria-describedby={describedBy('office_location', 'staff-office-error')}
+                    className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm${invalidClass('office_location')}`}
                     placeholder="e.g. 3rd Floor, DMW Bldg, Cebu City"
                     maxLength={500}
                   />
-                  <InputError message={errors.office_location} className="mt-1" />
+                  <InputError id="staff-office-error" message={errors.office_location} className="mt-1" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700">Bio / Notes</label>
+                <label htmlFor="staff-bio" className="block text-sm font-medium text-slate-700">Bio / Notes</label>
                 <textarea
+                  id="staff-bio"
                   value={data.bio}
-                  onChange={(e) => setData('bio', e.target.value)}
+                  onChange={(e) => { setData('bio', e.target.value); clearErrors('bio'); }}
+                  onBlur={() => checkOnBlur('bio')}
                   rows={2}
-                  className="mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm resize-none"
+                  aria-invalid={Boolean(errors.bio)}
+                  aria-describedby={describedBy('bio', 'staff-bio-error')}
+                  className={`mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-primary focus:ring-primary text-sm resize-none${invalidClass('bio')}`}
                   placeholder="Short description or notes about this user (optional)"
                   maxLength={2000}
                 />
                 <div className="flex justify-between mt-1">
-                  <InputError message={errors.bio} />
+                  <InputError id="staff-bio-error" message={errors.bio} />
                   <span className="text-[11px] text-slate-400">{data.bio.length}/2000</span>
                 </div>
               </div>

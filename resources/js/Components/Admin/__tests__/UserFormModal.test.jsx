@@ -70,7 +70,22 @@ describe('admin citizen form', () => {
 
         expect(screen.getByLabelText(/date of birth/i)).toBeRequired();
         expect(screen.getByLabelText(/^sex/i)).toBeRequired();
-        expect(screen.getByText(/hand this password over manually outside the app/i)).toBeInTheDocument();
+        expect(screen.getByText(/generated and shown once after account creation/i)).toBeInTheDocument();
+
+        // Identity is required for a citizen, so a bare submit is reported
+        // inline instead of reaching the server.
+        fireEvent.submit(container.querySelector('form'));
+        expect(screen.getByText('First name is required.')).toBeInTheDocument();
+        expect(screen.getByText('Last name is required.')).toBeInTheDocument();
+        expect(postMock).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Maria' } });
+        fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Santos' } });
+        fireEvent.change(screen.getByLabelText('Email Address *'), { target: { value: 'maria@example.com' } });
+        fireEvent.change(screen.getByLabelText(/date of birth/i), { target: { value: '1990-01-01' } });
+        // Custom Select: choose through its option list, not a change event on the button.
+        fireEvent.click(screen.getByLabelText(/^sex/i));
+        fireEvent.mouseDown(screen.getByRole('option', { name: 'Female' }));
 
         fireEvent.submit(container.querySelector('form'));
 
@@ -173,7 +188,15 @@ describe('admin citizen form', () => {
         expect(postMock.mock.calls.at(-1)[1].data).toEqual({ otp: '123456' });
 
         act(() => postMock.mock.calls.at(-1)[1].onSuccess());
-        expect(screen.getByLabelText('Email Address')).toHaveValue('new.maria@example.test');
+        // The verified address is now in the form's own `email` field.
+        expect(screen.getByLabelText(/Email Address/)).toHaveValue('new.maria@example.test');
+
+        fireEvent.change(screen.getByLabelText(/first name/i), { target: { value: 'Maria' } });
+        fireEvent.change(screen.getByLabelText(/last name/i), { target: { value: 'Santos' } });
+        // A citizen edit still requires the demographics the server mandates.
+        fireEvent.change(screen.getByLabelText(/date of birth/i), { target: { value: '1990-01-01' } });
+        fireEvent.click(screen.getByLabelText(/^sex/i));
+        fireEvent.mouseDown(screen.getByRole('option', { name: 'Female' }));
 
         fireEvent.submit(container.querySelector('form'));
         expect(postMock.mock.calls.at(-1)[0]).toBe('/admin.users.update/user-1');
