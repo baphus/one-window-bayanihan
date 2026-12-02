@@ -42,16 +42,19 @@ class AdminUserTest extends TestCase
                 'first_name' => 'New',
                 'last_name' => 'Case Manager',
                 'email' => 'new-cm@example.com',
-                'password' => 'Str0ng!Pass',
-                'password_confirmation' => 'Str0ng!Pass',
                 'role' => UserRole::CASE_MANAGER->value,
             ]);
 
         $response->assertRedirect();
         $response->assertSessionHas('success');
+        $temporaryPassword = $response->getSession()->get('temporary_password');
+        $this->assertIsString($temporaryPassword);
+        $this->assertSame(16, strlen($temporaryPassword));
 
         $user = User::where('email', 'new-cm@example.com')->firstOrFail();
         $this->assertTrue($user->is_active);
+        $this->assertTrue($user->must_change_password);
+        $this->assertTrue(Hash::check($temporaryPassword, $user->password));
         $this->assertNotNull($user->email_verified_at);
 
         $this->assertDatabaseHas('audit_logs', [
@@ -67,7 +70,7 @@ class AdminUserTest extends TestCase
         $response = $this->actingAsWithMfa($this->admin)
             ->post(route('admin.users.store'), []);
 
-        $response->assertSessionHasErrors(['first_name', 'last_name', 'email', 'password', 'role']);
+        $response->assertSessionHasErrors(['first_name', 'last_name', 'email', 'role']);
         $this->assertDatabaseMissing('users', ['name' => 'Should Not Exist']);
     }
 
@@ -122,7 +125,8 @@ class AdminUserTest extends TestCase
         $user = User::where('email', 'jane.direct@example.com')->first();
         $this->assertNotNull($user);
         $this->assertNotNull($user->email_verified_at, 'email_verified_at should be set');
-        $this->assertTrue(Hash::check('Str0ng!Pass', $user->password));
+        $this->assertTrue($user->must_change_password);
+        $this->assertTrue(Hash::check($response->getSession()->get('temporary_password'), $user->password));
     }
 
     public function test_direct_create_rejects_duplicate_email(): void
@@ -162,96 +166,6 @@ class AdminUserTest extends TestCase
         $response->assertSessionHasErrors(['role']);
     }
 
-    public function test_direct_create_rejects_mismatched_confirmation(): void
-    {
-        $agency = Agency::factory()->create();
-
-        $response = $this->actingAsWithMfa($this->admin)->post(route('admin.users.store'), [
-            'first_name' => 'Mis',
-            'last_name' => 'Match',
-            'email' => 'mismatch@example.com',
-            'password' => 'Str0ng!Pass',
-            'password_confirmation' => 'Str0ng!Pass2',
-            'role' => UserRole::CASE_MANAGER->value,
-            'agcy_id' => $agency->id,
-        ]);
-
-        $response->assertSessionHasErrors(['password']);
-        $this->assertDatabaseMissing('users', ['email' => 'mismatch@example.com']);
-    }
-
-    public function test_direct_create_rejects_password_over_max_length(): void
-    {
-        $agency = Agency::factory()->create();
-        $tooLong = str_repeat('aB3!', 17);
-
-        $response = $this->actingAsWithMfa($this->admin)->post(route('admin.users.store'), [
-            'first_name' => 'Too',
-            'last_name' => 'Long',
-            'email' => 'toolong@example.com',
-            'password' => $tooLong,
-            'password_confirmation' => $tooLong,
-            'role' => UserRole::CASE_MANAGER->value,
-            'agcy_id' => $agency->id,
-        ]);
-
-        $response->assertSessionHasErrors(['password']);
-    }
-
-    public function test_direct_create_rejects_weak_password(): void
-    {
-        $agency = Agency::factory()->create();
-        $this->actingAsWithMfa($this->admin);
-
-        // Too short
-        $response = $this->post(route('admin.users.store'), [
-            'first_name' => 'Weak',
-            'last_name' => 'Pass',
-            'email' => 'weak1@example.com',
-            'password' => 'Sh0rt!',
-            'password_confirmation' => 'Sh0rt!',
-            'role' => UserRole::CASE_MANAGER->value,
-            'agcy_id' => $agency->id,
-        ]);
-        $response->assertSessionHasErrors(['password']);
-
-        // No uppercase
-        $response = $this->post(route('admin.users.store'), [
-            'first_name' => 'Weak',
-            'last_name' => 'Pass 2',
-            'email' => 'weak2@example.com',
-            'password' => 'lowercase1!',
-            'password_confirmation' => 'lowercase1!',
-            'role' => UserRole::CASE_MANAGER->value,
-            'agcy_id' => $agency->id,
-        ]);
-        $response->assertSessionHasErrors(['password']);
-
-        // No numbers
-        $response = $this->post(route('admin.users.store'), [
-            'first_name' => 'Weak',
-            'last_name' => 'Pass 3',
-            'email' => 'weak3@example.com',
-            'password' => 'NoNumbers!',
-            'password_confirmation' => 'NoNumbers!',
-            'role' => UserRole::CASE_MANAGER->value,
-            'agcy_id' => $agency->id,
-        ]);
-        $response->assertSessionHasErrors(['password']);
-
-        // No symbols
-        $response = $this->post(route('admin.users.store'), [
-            'first_name' => 'Weak',
-            'last_name' => 'Pass 4',
-            'email' => 'weak4@example.com',
-            'password' => 'NoSymbols1',
-            'password_confirmation' => 'NoSymbols1',
-            'role' => UserRole::CASE_MANAGER->value,
-            'agcy_id' => $agency->id,
-        ]);
-        $response->assertSessionHasErrors(['password']);
-    }
-
     public function test_non_admin_cannot_create_user(): void
     {
         $agency = Agency::factory()->create();
@@ -277,28 +191,28 @@ class AdminUserTest extends TestCase
         $response->assertForbidden();
     }
 
-    public function test_created_user_can_login_immediately(): void
+    public function test_created_staff_user_must_change_generated_password_before_accessing_the_app(): void
     {
         $agency = Agency::factory()->create();
-        $password = 'Str0ng!Pass';
 
         $response = $this->actingAsWithMfa($this->admin)
             ->post(route('admin.users.store'), [
                 'first_name' => 'Login',
                 'last_name' => 'Ready',
                 'email' => 'login.ready@example.com',
-                'password' => $password,
-                'password_confirmation' => $password,
                 'role' => UserRole::CASE_MANAGER->value,
                 'agcy_id' => $agency->id,
             ]);
 
+        $temporaryPassword = $response->getSession()->get('temporary_password');
         $response->assertRedirect();
+        $this->assertIsString($temporaryPassword);
 
-        $this->assertTrue(
-            Auth::attempt(['email' => 'login.ready@example.com', 'password' => $password]),
-            'Created user must be able to authenticate immediately'
-        );
+        $this->assertTrue(Auth::attempt([
+            'email' => 'login.ready@example.com',
+            'password' => $temporaryPassword,
+        ]));
+        $this->get(route('dashboard'))->assertRedirect(route('password.temporary.edit'));
     }
 
     public function test_admin_can_invite_user_and_mail_is_queued(): void

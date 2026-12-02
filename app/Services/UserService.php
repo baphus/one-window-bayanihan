@@ -39,6 +39,16 @@ class UserService
         private readonly ReferenceDataService $referenceData,
     ) {}
 
+    /**
+     * Create an account with a generated one-time password.
+     *
+     * The caller mints the temporary password (AdminUserController), stores it
+     * as `$data['password']`, and shows it to the admin exactly once because
+     * nothing here keeps the plaintext. Every account born here must replace
+     * that password before it can use the app.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function createUser(array $data, ?string $actorId = null): User
     {
         return DB::transaction(function () use ($data, $actorId) {
@@ -58,7 +68,7 @@ class UserService
                 'contact_number' => $data['contact_number'] ?? null,
                 'is_active' => true,
             ]);
-            $user->must_change_password = $user->isOfw();
+            $user->must_change_password = true;
             $user->auditActorId = $actorId;
             $user->save();
             if ($user->isOfw() && isset($data['profile_picture'])) {

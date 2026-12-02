@@ -20,7 +20,7 @@ class AdminOfwUserTest extends TestCase
         return [
             'first_name' => 'Maria', 'last_name' => 'Santos',
             'date_of_birth' => '1990-01-01', 'sex' => 'FEMALE',
-            'email' => 'maria@example.com', 'password' => 'Str0ng!Temporary', 'password_confirmation' => 'Str0ng!Temporary',
+            'email' => 'maria@example.com',
             'role' => UserRole::OFW->value, 'contact_number' => '09171234567',
         ];
     }
@@ -28,8 +28,10 @@ class AdminOfwUserTest extends TestCase
     public function test_admin_creates_unverified_ofw_with_temporary_password(): void
     {
         $admin = User::factory()->mfaEnabled()->create(['role' => UserRole::ADMIN->value]);
-        $this->actingAsWithMfa($admin)->post(route('admin.users.store'), $this->payload())
-            ->assertSessionHasNoErrors()->assertRedirect();
+        $response = $this->actingAsWithMfa($admin)->post(route('admin.users.store'), $this->payload());
+        $response->assertSessionHasNoErrors()->assertRedirect();
+        $temporaryPassword = $response->getSession()->get('temporary_password');
+        $this->assertIsString($temporaryPassword);
 
         $user = User::where('email', 'maria@example.com')->firstOrFail();
         $this->assertTrue($user->must_change_password);
@@ -37,7 +39,7 @@ class AdminOfwUserTest extends TestCase
         $this->assertNull($user->email_verified_at);
         $this->assertNull($user->agcy_id);
         $this->assertSame('09171234567', $user->contact_number);
-        $this->assertTrue(Hash::check('Str0ng!Temporary', $user->password));
+        $this->assertTrue(Hash::check($temporaryPassword, $user->password));
         $this->assertDatabaseHas('audit_logs', ['entity_id' => $user->id, 'action' => 'CREATE', 'user_id' => $admin->id]);
     }
 
@@ -78,6 +80,8 @@ class AdminOfwUserTest extends TestCase
         DB::table('sessions')->insert(['id' => 'old-ofw-session', 'user_id' => $ofw->id, 'payload' => '', 'last_activity' => time()]);
         $payload = $this->payload();
         $payload['email'] = $ofw->email;
+        $payload['password'] = 'New!Password123';
+        $payload['password_confirmation'] = 'New!Password123';
         $this->actingAsWithMfa($admin)->patch(route('admin.users.update', $ofw), $payload)
             ->assertSessionHasErrors('current_password');
         $payload['current_password'] = 'Admin!Password9';

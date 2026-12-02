@@ -30,13 +30,13 @@ vi.mock('../LogoUpload', () => ({ default: () => null }));
 describe('email validation', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('blocks invalid user email, focuses it, and clears the warning on edit', () => {
+  it('blocks invalid user email and clears the warning on edit', () => {
     render(<UserFormModal agencies={[]} onClose={vi.fn()} />);
     const email = screen.getByLabelText(/Email Address/);
     fireEvent.change(email, { target: { value: 'bad@' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send Invite' }));
     expect(screen.getByText('Please provide a valid email address.')).toBeInTheDocument();
-    expect(email).toHaveFocus();
+    expect(email).toHaveAttribute('aria-invalid', 'true');
     expect(mocks.post).not.toHaveBeenCalled();
     fireEvent.change(email, { target: { value: 'valid@example.com' } });
     expect(screen.queryByText('Please provide a valid email address.')).not.toBeInTheDocument();

@@ -49,7 +49,7 @@ const COLUMN_DEFS = [
 ];
 
 export default function AdminUserIndex({ users, filters, stats, agencies = [], pendingInvites = [] }) {
-  const { auth, roles } = usePage().props;
+  const { auth, roles, flash } = usePage().props;
   const isAdmin = auth.user.role === roles.ADMIN;
 
   const [showForm, setShowForm] = useState(false);
@@ -65,6 +65,7 @@ export default function AdminUserIndex({ users, filters, stats, agencies = [], p
   const [confirmAction, setConfirmAction] = useState(null);
   const [actionError, setActionError] = useState('');
   const [newUserDropdownOpen, setNewUserDropdownOpen] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState(null);
   const newUserDropdownRef = useRef(null);
 
   const handleRowContextMenu = (e, row) => {
@@ -87,6 +88,12 @@ export default function AdminUserIndex({ users, filters, stats, agencies = [], p
   const [mfaFilter, setMfaFilter] = useState(filters?.mfa_status ?? '');
   const [resendingInviteId, setResendingInviteId] = useState(null);
   const [cancellingInviteId, setCancellingInviteId] = useState(null);
+
+  // The generated password is flashed once by the store action. Copy it into
+  // local state so it survives the next Inertia visit (which consumes the flash).
+  useEffect(() => {
+    if (flash?.temporary_password) setTemporaryPassword(flash.temporary_password);
+  }, [flash?.temporary_password]);
 
 
   useEffect(() => {
@@ -504,6 +511,35 @@ export default function AdminUserIndex({ users, filters, stats, agencies = [], p
           onBypass={bypassNext}
           initialMode={formMode}
         />
+      )}
+
+      {temporaryPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div role="dialog" aria-modal="true" aria-labelledby="temporary-password-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl owb-modal-animate">
+            <h3 id="temporary-password-title" className="font-headline text-lg font-bold text-slate-900">Temporary password</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              This is shown once and is not stored. Give it to the new user through an approved channel. They must change it before using the app.
+            </p>
+            <p className="mt-4 select-all break-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-base text-slate-900">
+              {temporaryPassword}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { navigator.clipboard?.writeText(temporaryPassword); }}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Copy
+              </button>
+              <a
+                href={route('admin.users.index')}
+                className="rounded-md bg-primary px-3 py-1.5 text-center text-xs font-bold text-white hover:bg-primary-container"
+              >
+                Done
+              </a>
+            </div>
+          </div>
+        </div>
       )}
 
       <header data-tour="users-header" className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6">

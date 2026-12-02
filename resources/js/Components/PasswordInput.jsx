@@ -7,6 +7,7 @@ export default function PasswordInput({
   label,
   value,
   onChange,
+  onBlur,
   error,
   autoComplete,
   autoFocus,
@@ -19,6 +20,7 @@ export default function PasswordInput({
   className = '',
 }) {
   const [show, setShow] = useState(false);
+  const errorId = `${id}-error`;
 
   return (
     <div className={className}>
@@ -38,13 +40,16 @@ export default function PasswordInput({
           type={show ? 'text' : 'password'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full border border-outline-variant bg-surface-container px-4 py-3 pl-12 pr-12 text-sm focus:border-primary focus:outline-none rounded-md"
+          onBlur={onBlur}
+          className={`w-full border bg-surface-container px-4 py-3 pl-12 pr-12 text-sm focus:outline-none rounded-md ${error ? 'border-red-500 focus:border-red-500' : 'border-outline-variant focus:border-primary'}`}
           autoComplete={autoComplete}
           autoFocus={autoFocus}
           placeholder={placeholder}
           readOnly={readOnly}
           required={required}
           aria-required={required ? 'true' : undefined}
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={error ? errorId : undefined}
         />
 
         <button
@@ -60,7 +65,7 @@ export default function PasswordInput({
         </button>
       </div>
 
-      <InputError message={error} className="mt-2" />
+      <InputError id={errorId} message={error} className="mt-2" />
 
       {showStrengthMeter && (
         <PasswordStrengthMeter

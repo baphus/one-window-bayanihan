@@ -112,6 +112,7 @@ describe('Register', () => {
         expect(screen.getByText('Email is required.')).toBeInTheDocument();
         expect(email).toHaveFocus();
         expect(email).toHaveAttribute('aria-describedby', 'register-email-error');
+        expect(email).toHaveAttribute('aria-invalid', 'true');
         expect(postMock).not.toHaveBeenCalled();
 
         fireEvent.change(email, { target: { value: 'invalid' } });
@@ -122,6 +123,52 @@ describe('Register', () => {
         expect(postMock).not.toHaveBeenCalled();
         fireEvent.change(email, { target: { value: 'juan@example.com' } });
         expect(screen.queryByText('Please provide a valid email address.')).not.toBeInTheDocument();
+    });
+
+    it('reports every missing identity field inline', () => {
+        render(<Register />);
+        fireEvent.click(screen.getByRole('button', { name: 'Solve CAPTCHA' }));
+        fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'juan@example.com' } });
+        fireEvent.change(screen.getByTestId('pw-Password'), { target: { value: 'Str0ng!Passphrase' } });
+        fireEvent.change(screen.getByTestId('pw-Confirm password'), { target: { value: 'Str0ng!Passphrase' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /continue to email verification/i }));
+
+        const firstName = screen.getByLabelText(/first name/i);
+        expect(screen.getByText('First name is required.')).toBeInTheDocument();
+        expect(screen.getByText('Last name is required.')).toBeInTheDocument();
+        expect(screen.getByText('Date of birth is required.')).toBeInTheDocument();
+        expect(screen.getByText('Please select your sex.')).toBeInTheDocument();
+        expect(firstName).toHaveAttribute('aria-invalid', 'true');
+        expect(firstName).toHaveAttribute('aria-describedby', 'identity-first_name-error');
+        expect(postMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects a date of birth younger than 10 years inline', () => {
+        render(<Register initial={{ credentials: { first_name: 'Juan', last_name: 'Cruz', sex: 'MALE' } }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Solve CAPTCHA' }));
+        fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'juan@example.com' } });
+        fireEvent.change(screen.getByLabelText(/date of birth/i), { target: { value: '2020-01-01' } });
+        fireEvent.change(screen.getByTestId('pw-Password'), { target: { value: 'Str0ng!Passphrase' } });
+        fireEvent.change(screen.getByTestId('pw-Confirm password'), { target: { value: 'Str0ng!Passphrase' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /continue to email verification/i }));
+
+        expect(screen.getByText(/at least 10 years old/)).toBeInTheDocument();
+        expect(postMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects reserved characters in a name inline', () => {
+        render(<Register initial={{ credentials: { first_name: 'Juan<', last_name: 'Cruz', date_of_birth: '1990-01-01', sex: 'MALE' } }} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Solve CAPTCHA' }));
+        fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'juan@example.com' } });
+        fireEvent.change(screen.getByTestId('pw-Password'), { target: { value: 'Str0ng!Passphrase' } });
+        fireEvent.change(screen.getByTestId('pw-Confirm password'), { target: { value: 'Str0ng!Passphrase' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /continue to email verification/i }));
+
+        expect(screen.getByText('First name cannot contain <, >, or /.')).toBeInTheDocument();
+        expect(postMock).not.toHaveBeenCalled();
     });
 
     it('shows Zod email errors for browser-valid addresses', () => {
